@@ -9,7 +9,9 @@ const SESSION_PLAYER_ID_KEY = 'mind-the-gap:session-player-id';
 export const LIVE_ROOM_TOPIC = 'speedrun:live';
 export const MIN_RACE_PLAYERS = 2;
 export const MAX_ROOM_PLAYERS = 4;
-export const RACE_COUNTDOWN_MS = 3000;
+export const LOBBY_COUNTDOWN_MS = 10_000;
+export const MAX_RACE_DURATION_MS = 3 * 60 * 1000;
+export const OVERSHOOT_PENALTY_SECONDS = 5;
 export const TELEMETRY_INTERVAL_MS = 65;
 
 export const RACER_COLORS = [
@@ -19,15 +21,18 @@ export const RACER_COLORS = [
   '#7eb8f2', // Prinsen Sky
 ] as const;
 
-export type OvershootMode = 'penalty' | 'dnf';
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error';
-export type PlayerActivity = 'lobby' | 'racing';
+export type PlayerActivity = 'room' | 'joined' | 'racing';
 
 export type RoomPlayer = {
   id: string;
   name: string;
   joinedAt: number;
   activity: PlayerActivity;
+  joinedRaceAt: number | null;
+  readyToStart: boolean;
+  raceId: string | null;
+  raceStartedAt: number | null;
   color: string;
   isSelf: boolean;
 };
@@ -50,10 +55,15 @@ export type RacerTelemetry = {
   seq: number;
 };
 
+export type CountdownSyncEvent = {
+  remainingMs: number;
+};
+
 export type RaceStartEvent = {
   raceId: string;
-  countdownMs: number;
-  overshootMode: OvershootMode;
+  startedAtEpochMs: number;
+  maxDurationMs: number;
+  participants: string[];
   startedBy: string;
   startedByName: string;
 };
@@ -69,7 +79,10 @@ type PresenceMeta = {
   name: string;
   joinedAt: number;
   activity?: PlayerActivity;
-  overshootMode?: OvershootMode;
+  joinedRaceAt?: number;
+  readyToStart?: boolean;
+  raceId?: string;
+  raceStartedAt?: number;
 };
 
 export type RivalRenderState = {
@@ -143,37 +156,23 @@ export function sanitizeDriverName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 18);
 }
 
-export function hasLiveRoomParamInUrl(): boolean {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.has('live') || params.has('room');
-  } catch {
-    return false;
-  }
+export function isPlayerActivelyRacing(player: RoomPlayer, nowEpochMs = Date.now()): boolean {
+  if (player.activity !== 'racing') return false;
+  if (player.raceStartedAt == null) return true;
+  return nowEpochMs - player.raceStartedAt < MAX_RACE_DURATION_MS;
 }
 
-export function buildLiveRoomShareUrl(): string {
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('room');
-    url.searchParams.set('live', '1');
-    url.hash = '';
-    return url.toString();
-  } catch {
-    return '?live=1';
+export function activeRaceRemainingMs(players: RoomPlayer[], nowEpochMs = Date.now()): number {
+  let maxRemaining = 0;
+  for (const player of players) {
+    if (!isPlayerActivelyRacing(player, nowEpochMs)) continue;
+    const rem =
+      player.raceStartedAt != null
+        ? Math.max(0, player.raceStartedAt + MAX_RACE_DURATION_MS - nowEpochMs)
+        : MAX_RACE_DURATION_MS;
+    if (rem > maxRemaining) maxRemaining = rem;
   }
-}
-
-export function syncLiveRoomInUrl(active: boolean): void {
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('room');
-    if (active) url.searchParams.set('live', '1');
-    else url.searchParams.delete('live');
-    window.history.replaceState({}, '', url.toString());
-  } catch {
-    /* Ignore history API restrictions. */
-  }
+  return maxRemaining;
 }
 
 export function advanceRivalPosition(record: RivalTrackRecord, now: number): number {
@@ -196,7 +195,7 @@ export function advanceRivalPosition(record: RivalTrackRecord, now: number): num
 export type MultiplayerCallbacks = {
   onStatus: (status: ConnectionStatus, error?: string) => void;
   onPlayers: (players: RoomPlayer[]) => void;
-  onOvershootMode: (mode: OvershootMode) => void;
+  onCountdownSync: (event: CountdownSyncEvent) => void;
   onRaceStart: (event: RaceStartEvent) => void;
   onTelemetry: (telemetry: RacerTelemetry) => void;
   onHorn: (event: HornEvent) => void;
@@ -209,8 +208,11 @@ export class LiveSpeedRunRoom {
   private callbacks: MultiplayerCallbacks;
   private joinedAt: number;
   private name: string;
-  private activity: PlayerActivity = 'lobby';
-  private overshootMode: OvershootMode = 'penalty';
+  private activity: PlayerActivity = 'room';
+  private joinedRaceAt: number | undefined;
+  private readyToStart = false;
+  private raceId: string | undefined;
+  private raceStartedAt: number | undefined;
   private closed = false;
   private lastSendAt = 0;
   private seq = 0;
@@ -221,6 +223,10 @@ export class LiveSpeedRunRoom {
     this.callbacks = callbacks;
     this.joinedAt = Date.now();
     this.supabase = getSupabaseClient();
+  }
+
+  get currentActivity(): PlayerActivity {
+    return this.activity;
   }
 
   connect(): void {
@@ -242,12 +248,21 @@ export class LiveSpeedRunRoom {
         for (const [key, list] of Object.entries(raw)) {
           if (!list || list.length === 0) continue;
           const latest = list[list.length - 1];
+          const activity: PlayerActivity =
+            latest.activity === 'racing'
+              ? 'racing'
+              : latest.activity === 'joined'
+                ? 'joined'
+                : 'room';
           entries.push({
             id: latest.id || key,
             name: sanitizeDriverName(latest.name || 'Driver') || 'Driver',
             joinedAt: typeof latest.joinedAt === 'number' ? latest.joinedAt : Date.now(),
-            activity: latest.activity === 'racing' ? 'racing' : 'lobby',
-            overshootMode: latest.overshootMode === 'dnf' ? 'dnf' : latest.overshootMode === 'penalty' ? 'penalty' : undefined,
+            activity,
+            joinedRaceAt: typeof latest.joinedRaceAt === 'number' ? latest.joinedRaceAt : undefined,
+            readyToStart: Boolean(latest.readyToStart),
+            raceId: typeof latest.raceId === 'string' ? latest.raceId : undefined,
+            raceStartedAt: typeof latest.raceStartedAt === 'number' ? latest.raceStartedAt : undefined,
           });
         }
         entries.sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
@@ -264,28 +279,36 @@ export class LiveSpeedRunRoom {
           id: entry.id,
           name: entry.name,
           joinedAt: entry.joinedAt,
-          activity: entry.activity === 'racing' ? 'racing' : 'lobby',
+          activity: entry.activity ?? 'room',
+          joinedRaceAt: entry.joinedRaceAt ?? null,
+          readyToStart: Boolean(entry.readyToStart),
+          raceId: entry.raceId ?? null,
+          raceStartedAt: entry.raceStartedAt ?? null,
           color: RACER_COLORS[idx % RACER_COLORS.length],
           isSelf: entry.id === this.playerId,
         }));
         this.callbacks.onPlayers(players);
       })
-      .on('broadcast', {event: 'overshoot_mode'}, ({payload}) => {
+      .on('broadcast', {event: 'countdown_sync'}, ({payload}) => {
         if (this.closed || !payload) return;
-        const mode = (payload as {mode?: OvershootMode}).mode;
-        if (mode === 'penalty' || mode === 'dnf') {
-          this.overshootMode = mode;
-          this.callbacks.onOvershootMode(mode);
-        }
+        const ev = payload as Partial<CountdownSyncEvent>;
+        if (typeof ev.remainingMs !== 'number' || !Number.isFinite(ev.remainingMs)) return;
+        this.callbacks.onCountdownSync({
+          remainingMs: Math.max(0, Math.min(LOBBY_COUNTDOWN_MS, ev.remainingMs)),
+        });
       })
       .on('broadcast', {event: 'race_start'}, ({payload}) => {
         if (this.closed || !payload) return;
         const ev = payload as Partial<RaceStartEvent>;
         if (!ev.raceId) return;
+        const participants = Array.isArray(ev.participants)
+          ? ev.participants.filter((id): id is string => typeof id === 'string')
+          : [];
         this.callbacks.onRaceStart({
           raceId: ev.raceId,
-          countdownMs: typeof ev.countdownMs === 'number' ? ev.countdownMs : RACE_COUNTDOWN_MS,
-          overshootMode: ev.overshootMode === 'dnf' ? 'dnf' : 'penalty',
+          startedAtEpochMs: typeof ev.startedAtEpochMs === 'number' ? ev.startedAtEpochMs : Date.now(),
+          maxDurationMs: typeof ev.maxDurationMs === 'number' ? ev.maxDurationMs : MAX_RACE_DURATION_MS,
+          participants,
           startedBy: ev.startedBy ?? '',
           startedByName: ev.startedByName ?? 'Driver',
         });
@@ -320,7 +343,10 @@ export class LiveSpeedRunRoom {
       name: this.name,
       joinedAt: this.joinedAt,
       activity: this.activity,
-      overshootMode: this.overshootMode,
+      joinedRaceAt: this.joinedRaceAt,
+      readyToStart: this.readyToStart,
+      raceId: this.raceId,
+      raceStartedAt: this.raceStartedAt,
     };
     try {
       await this.channel.track(payload);
@@ -336,34 +362,78 @@ export class LiveSpeedRunRoom {
     await this.trackPresence();
   }
 
-  async setActivity(activity: PlayerActivity): Promise<void> {
-    if (this.activity === activity) return;
-    this.activity = activity;
+  async joinRace(): Promise<void> {
+    if (this.activity === 'joined') return;
+    this.activity = 'joined';
+    this.joinedRaceAt = Date.now();
+    this.readyToStart = false;
+    this.raceId = undefined;
+    this.raceStartedAt = undefined;
     await this.trackPresence();
   }
 
-  setOvershootMode(mode: OvershootMode): void {
-    if (this.closed || !this.channel) return;
-    this.overshootMode = mode;
-    void this.channel.send({
-      type: 'broadcast',
-      event: 'overshoot_mode',
-      payload: {mode},
-    });
-    void this.trackPresence();
+  async leaveRace(): Promise<void> {
+    if (this.activity === 'room' && !this.readyToStart) return;
+    this.activity = 'room';
+    this.joinedRaceAt = undefined;
+    this.readyToStart = false;
+    this.raceId = undefined;
+    this.raceStartedAt = undefined;
+    await this.trackPresence();
   }
 
-  startRace(overshootMode: OvershootMode): void {
+  async markReadyToStart(): Promise<void> {
+    if (this.activity !== 'joined' || this.readyToStart) return;
+    this.readyToStart = true;
+    await this.trackPresence();
+  }
+
+  async clearReadyToStart(): Promise<void> {
+    if (!this.readyToStart) return;
+    this.readyToStart = false;
+    await this.trackPresence();
+  }
+
+  async setRacing(raceId: string, raceStartedAt: number): Promise<void> {
+    this.activity = 'racing';
+    this.readyToStart = false;
+    this.raceId = raceId;
+    this.raceStartedAt = raceStartedAt;
+    await this.trackPresence();
+  }
+
+  async finishRace(): Promise<void> {
+    if (this.activity === 'room' && this.raceId === undefined) return;
+    this.activity = 'room';
+    this.joinedRaceAt = undefined;
+    this.readyToStart = false;
+    this.raceId = undefined;
+    this.raceStartedAt = undefined;
+    await this.trackPresence();
+  }
+
+  broadcastCountdown(remainingMs: number): void {
     if (this.closed || !this.channel) return;
-    this.overshootMode = overshootMode;
+    void this.channel.send({
+      type: 'broadcast',
+      event: 'countdown_sync',
+      payload: {
+        remainingMs: Math.max(0, Math.min(LOBBY_COUNTDOWN_MS, remainingMs)),
+      } satisfies CountdownSyncEvent,
+    });
+  }
+
+  startRace(participants: string[]): void {
+    if (this.closed || !this.channel) return;
     const raceId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     void this.channel.send({
       type: 'broadcast',
       event: 'race_start',
       payload: {
         raceId,
-        countdownMs: RACE_COUNTDOWN_MS,
-        overshootMode,
+        startedAtEpochMs: Date.now(),
+        maxDurationMs: MAX_RACE_DURATION_MS,
+        participants,
         startedBy: this.playerId,
         startedByName: this.name,
       } satisfies RaceStartEvent,
