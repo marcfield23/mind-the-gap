@@ -3,7 +3,6 @@ import {speedRunPath} from './speedRun';
 import {
   MAX_ROOM_PLAYERS,
   MIN_RACE_PLAYERS,
-  OVERSHOOT_PENALTY_SECONDS,
   isPlayerActivelyRacing,
   type ConnectionStatus,
   type RoomPlayer,
@@ -175,10 +174,6 @@ export function SpeedRunPicker({
             <span>3:00 max</span>
           </div>
         )}
-
-        <p className="tram-mp-rules-line">
-          Overshoot: +{OVERSHOOT_PENALTY_SECONDS} s penalty · Race closes after 3:00
-        </p>
 
         <div className="tram-ranked-actions">
           {!selfJoined ? (
