@@ -351,10 +351,12 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 .tram-band-hint{position:absolute;top:38px;left:50%;transform:translateX(-50%);max-width:calc(100% - 18px);width:max-content;padding:5px 8px;border:1px solid #9bbdc6;border-radius:5px;background:#15272ef5;color:#f3fbfc;font-size:12px;line-height:1.22;font-weight:700;text-align:center;pointer-events:none}
 .tram-band-gauge{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);min-width:110px;width:34%;max-width:172px;box-sizing:border-box;padding:4px 9px 5px;border:1px solid #90aeb8;border-radius:5px;background:#14262ef5;color:#e4eff2;text-align:center;font-size:11px;line-height:1.18;pointer-events:none}
 .tram-band-gauge[data-aligned=true]{border-color:#8be4ad;color:#c2f8d4}
+.tram-band-gauge[data-penalty=true]{border-color:#e8b367;color:#ffe2b5;background:#2e2318f5}
 .tram-band-scale{position:relative;margin:4px 4px 2px;height:6px;background:#536973;border-radius:2px}
 .tram-band-scale i{position:absolute;inset:0 25%;background:#b4cfd8;border-inline:1px solid #f5fbfd}
 .tram-band-scale i::after{content:'';position:absolute;left:50%;top:0;height:100%;border-left:1px solid #f5fbfd}
 .tram-band-gauge[data-aligned=true] .tram-band-scale i{background:#67ba86}
+.tram-band-gauge[data-penalty=true] .tram-band-scale i{background:#c98a42}
 .tram-band-scale b{position:absolute;z-index:1;top:50%;width:7px;height:7px;border:1px solid #172a33;background:#f5fbfd;transform:translate(-50%,-50%) rotate(45deg)}
 .tram-xxl .tram-band-hint{font-size:15px}
 .tram-xxl .tram-band-gauge{font-size:14px;width:45%}
@@ -388,19 +390,22 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 .tram-mp-countdown-banner.tram-mp-race-busy>span{color:#ebd5a7}
 .tram-mp-hint{font-size:12px;color:#bfd5d7;margin:0}
 
-.tram-race-strip{position:absolute;z-index:2;top:10px;right:10px;left:auto;display:grid;grid-template-columns:auto minmax(92px,1fr) auto;align-items:center;gap:8px;max-width:min(360px,calc(100% - 148px));padding:5px 9px;background:#13232ce8;border:1px solid #8eb5ba66;border-radius:6px;color:#f0f7f6;font-size:11px;font-weight:750;pointer-events:none}
+.tram-race-strip{position:absolute;z-index:2;top:10px;right:10px;left:auto;display:grid;grid-template-columns:auto minmax(96px,1fr) auto;align-items:center;gap:8px;max-width:min(360px,calc(100% - 148px));padding:5px 9px;background:#13232ce8;border:1px solid #8eb5ba66;border-radius:6px;color:#f0f7f6;font-size:11px;font-weight:750;pointer-events:none}
 .tram-race-pos{color:var(--tram-mint);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tram-race-gap{color:#e6d3ad;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10px}
-.tram-race-track{position:relative;height:14px;display:flex;align-items:center}
-.tram-race-track::before{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:#597782;transform:translateY(-50%);border-radius:2px}
-.tram-race-stop{position:absolute;top:50%;width:6px;height:6px;border-radius:50%;background:#d8ebe8;border:1px solid #162831;transform:translate(-50%,-50%)}
-.tram-race-dot{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;border:1px solid #101e25;transform:translate(-50%,-50%);transition:left 90ms linear}
-.tram-race-dot.tram-race-self{width:11px;height:11px;border:2px solid #fff;z-index:2;box-shadow:0 0 6px #ffffff88}
+.tram-race-track{position:relative;display:grid;gap:2px;padding-block:1px}
+.tram-race-stop{position:absolute;top:0;bottom:0;width:1.5px;background:#d8ebe855;transform:translateX(-50%);pointer-events:none}
+.tram-race-lane{position:relative;height:8px}
+.tram-race-lane::before{content:'';position:absolute;left:0;right:0;top:50%;height:1.5px;background:#597782;transform:translateY(-50%);border-radius:2px}
+.tram-race-lane-self::before{background:#7ea3ad}
+.tram-race-dot{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;border:1px solid #101e25;transform:translate(-50%,-50%);transition:left 90ms linear;z-index:1}
+.tram-race-dot.tram-race-self{width:9px;height:9px;border:1.5px solid #fff;z-index:2;box-shadow:0 0 5px #ffffff88}
 .tram-race-dot.tram-race-dnf{opacity:.4}
 @media(max-width:520px){
   .tram-race-strip{top:38px;left:10px;right:10px;max-width:none}
 }
 .tram-xxl .tram-race-strip{font-size:13px;padding:6px 10px}
+.tram-xxl .tram-race-lane{height:9px}
 .tram-xxl .tram-race-gap{font-size:12px}
 
 .tram-rush-card{position:absolute;z-index:2;left:12px;bottom:14px;width:min(304px,calc(100% - 24px));padding:9px 11px;border-radius:9px;border:1.5px solid #e6be7a;background:#13252ef2;color:#f5f8f6;box-shadow:0 10px 26px #09141b88;pointer-events:none;display:grid;gap:6px}

@@ -6,7 +6,7 @@ const DEFAULT_SUPABASE_KEY = 'sb_publishable_unmJRVD-jTXwbQ94Zpwq-Q_3dMsEx1A';
 const DRIVER_NAME_KEY = 'mind-the-gap:driver-name';
 const SESSION_PLAYER_ID_KEY = 'mind-the-gap:session-player-id';
 
-export const LIVE_ROOM_TOPIC = 'speedrun:live';
+export const LIVE_ROOM_TOPIC = import.meta.env.VITE_LIVE_ROOM_TOPIC || 'speedrun:live';
 export const MIN_RACE_PLAYERS = 2;
 export const MAX_ROOM_PLAYERS = 4;
 export const LOBBY_COUNTDOWN_MS = 10_000;
@@ -89,6 +89,7 @@ export type RivalRenderState = {
   id: string;
   name: string;
   color: string;
+  lane: number;
   s: number;
   v: number;
   doors: boolean;

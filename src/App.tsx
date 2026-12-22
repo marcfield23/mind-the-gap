@@ -32,7 +32,6 @@ import {
 
 const BEST_SPRINT_KEY='mind-the-gap:best-sprint';
 const FIXED_SPRINT_DT=1/60;
-const OVERSHOOT_ROLLBACK_METRES=24;
 const loadBestSprint=():number|null=>{
   try{
     const raw=window.localStorage.getItem(BEST_SPRINT_KEY);
@@ -50,6 +49,20 @@ const getJoinedSorted=(list:RoomPlayer[])=>
   list
     .filter(p=>p.activity==='joined')
     .sort((a,b)=>(a.joinedRaceAt??a.joinedAt)-(b.joinedRaceAt??b.joinedAt)||a.id.localeCompare(b.id));
+const laneForParticipant=(id:string,selfId:string,participants?:string[],used?:Set<number>):number=>{
+  if(id===selfId)return 0;
+  const others=(participants??[]).filter(pid=>pid!==selfId);
+  const idx=others.indexOf(id);
+  if(idx>=0){
+    const lane=Math.min(3,idx+1);
+    used?.add(lane);
+    return lane;
+  }
+  for(let lane=1;lane<=3;lane++){
+    if(!used?.has(lane)){used?.add(lane);return lane;}
+  }
+  return 3;
+};
 
 type Phase='ready'|'drive'|'pause'|'done';
 type Input='power'|'coast'|'brake';
@@ -178,9 +191,9 @@ function advance(g:Game, dt:number) {
   if(crossing!==undefined&&g.s>=crossing&&redAt(g.t,crossing)) {g.redPenalty+=30;g.flash='Red signal passed. −30 points.';g.until=g.t+4;}
   if(g.sprint&&q&&g.s>q.at+stopRange){
     if(g.sprint.raceId){
-      g.s=Math.max(0,q.at-OVERSHOOT_ROLLBACK_METRES);g.v=0;g.input='coast';
+      g.s=q.at;g.v=0;g.input='coast';
       g.sprint={...g.sprint,overshoots:g.sprint.overshoots+1,penaltyUntil:g.t+OVERSHOOT_PENALTY_SECONDS};
-      g.flash=`Overshot ${q.name}! Reset ${OVERSHOOT_ROLLBACK_METRES} m back (+${OVERSHOOT_PENALTY_SECONDS} s penalty).`;g.until=g.t+5;
+      g.flash=`Overshot ${q.name}! Serving +${OVERSHOOT_PENALTY_SECONDS} s penalty on the stop marker.`;g.until=g.t+OVERSHOOT_PENALTY_SECONDS;
       return;
     }
     g.sprint={...g.sprint,missed:q.name,finishedAt:performance.now()};g.phase='done';g.input='coast';g.v=0;return;
@@ -749,21 +762,24 @@ function AppGame() {
   const events=useRef({input,pause,doors,horn,chime,publishTelemetry});events.current={input,pause,doors,horn,chime,publishTelemetry};
   useEffect(()=>{
     let rid=0,prev=0,paintTime=-Infinity,uiTime=0,w=0,h=0,dpr=1,pitch=0;
-    let lastLine:Line|undefined,lastS=-1,lastPitch=0,lastRain=false,lastReduced=false,lastRainTime=-1,lastWiper:Wipe=0,lastSignal=false,lastRiderKey='',lastDoorScene='',lastLarge=false,lastBandKey='',lastGuests='',lastRivalsKey='',lastRushKey='';
+    let lastLine:Line|undefined,lastS=-1,lastPitch=0,lastRain=false,lastReduced=false,lastRainTime=-1,lastWiper:Wipe=0,lastSignal=false,lastRiderKey='',lastDoorScene='',lastLarge=false,lastBandKey='',lastGuests='',lastRivalsKey='',lastRushKey='',lastTrackCount=2;
     const el=scene.current!,g=el.getContext('2d',{alpha:false})!;
     const motionSetting=window.matchMedia('(prefers-reduced-motion: reduce)');
-    const buildRivals=(now:number,raceId?:string):RivalRenderState[]=>{
+    const buildRivals=(now:number,raceId?:string,participants?:string[]):RivalRenderState[]=>{
       if(!raceId||rivalsRef.current.size===0)return [];
       const playerMap=new Map(playersRef.current.map(p=>[p.id,p]));
+      const usedLanes=new Set<number>();
       const out:RivalRenderState[]=[];
       for(const [id,rec] of rivalsRef.current.entries()){
         if(rec.telemetry.raceId!==raceId)continue;
         const p=playerMap.get(id);
         const displayS=advanceRivalPosition(rec,now);
+        const lane=laneForParticipant(id,playerIdRef.current,participants,usedLanes);
         out.push({
           id,
           name:p?.name??'Rival',
           color:p?.color??'#f0b971',
+          lane,
           s:displayS,
           v:rec.telemetry.v,
           doors:rec.telemetry.doors,
@@ -787,8 +803,9 @@ function AppGame() {
       const doorScene=m.holdDoorUntil>m.t?Math.max(0,Math.min(1,1-(m.holdDoorUntil-m.t)/4.4)):undefined;
       const doorKey=doorScene===undefined?'':reduced?'static':String(doorScene);
       const cameraPitch=reduced?0:pitch, signal=z!==undefined&&redAt(m.t,z);
-      const rivals=buildRivals(n,m.sprint?.raceId);
-      const rivalsKey=rivals.length?rivals.map(rv=>`${rv.id}:${rv.s.toFixed(2)}:${rv.doors?1:0}:${rv.braking?1:0}:${rv.finished?1:0}:${rv.dnf?1:0}`).join('|'):'';
+      const rivals=buildRivals(n,m.sprint?.raceId,m.sprint?.participants);
+      const trackCount=m.sprint?.raceId?Math.max(2,Math.min(4,Math.max(m.sprint.participants?.length??2,1+rivals.length))):2;
+      const rivalsKey=rivals.length?rivals.map(rv=>`${rv.id}:${rv.lane}:${rv.s.toFixed(2)}:${rv.doors?1:0}:${rv.braking?1:0}:${rv.finished?1:0}:${rv.dnf?1:0}`).join('|'):'';
       const rush:BoardingRushScene|undefined=m.sprint?.raceId&&m.phase==='drive'&&m.index===1&&m.doors?{
         stopAt:line.stops[0].at,
         elapsed:m.t,
@@ -796,9 +813,9 @@ function AppGame() {
         inTotal:m.taps.inTotal,
       }:undefined;
       const rushKey=rush?`${rush.elapsed.toFixed(2)}:${rush.inDone}`:'';
-      if(!force&&line===lastLine&&m.s===lastS&&cameraPitch===lastPitch&&r===lastRain&&reduced===lastReduced&&rainTime===lastRainTime&&mode===lastWiper&&signal===lastSignal&&riderKey===lastRiderKey&&doorKey===lastDoorScene&&large===lastLarge&&bandKey===lastBandKey&&guestKey===lastGuests&&rivalsKey===lastRivalsKey&&rushKey===lastRushKey)return;
-      paintTime=n;lastLine=line;lastS=m.s;lastPitch=cameraPitch;lastRain=r;lastReduced=reduced;lastRainTime=rainTime;lastWiper=mode;lastSignal=signal;lastRiderKey=riderKey;lastDoorScene=doorKey;lastLarge=large;lastBandKey=bandKey;lastGuests=guestKey;lastRivalsKey=rivalsKey;lastRushKey=rushKey;
-      draw(g,w,h,m.s,time,r,line,{speed:m.v,pitch:cameraPitch,reduced},rider,mode,doorScene,large,guests,band,rivals,rush);
+      if(!force&&line===lastLine&&m.s===lastS&&cameraPitch===lastPitch&&r===lastRain&&reduced===lastReduced&&rainTime===lastRainTime&&mode===lastWiper&&signal===lastSignal&&riderKey===lastRiderKey&&doorKey===lastDoorScene&&large===lastLarge&&bandKey===lastBandKey&&guestKey===lastGuests&&rivalsKey===lastRivalsKey&&rushKey===lastRushKey&&trackCount===lastTrackCount)return;
+      paintTime=n;lastLine=line;lastS=m.s;lastPitch=cameraPitch;lastRain=r;lastReduced=reduced;lastRainTime=rainTime;lastWiper=mode;lastSignal=signal;lastRiderKey=riderKey;lastDoorScene=doorKey;lastLarge=large;lastBandKey=bandKey;lastGuests=guestKey;lastRivalsKey=rivalsKey;lastRushKey=rushKey;lastTrackCount=trackCount;
+      draw(g,w,h,m.s,time,r,line,{speed:m.v,pitch:cameraPitch,reduced},rider,mode,doorScene,large,guests,band,rivals,rush,trackCount);
     };
     const size=()=>{const r=el.getBoundingClientRect();w=r.width;h=r.height;dpr=Math.min(2,devicePixelRatio||1);if(w>0&&h>0){el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);g.setTransform(el.width/w,0,0,el.height/h,0,0);paint(performance.now(),true);}};
     const ro=new ResizeObserver(size);ro.observe(el);size();
@@ -884,7 +901,7 @@ function AppGame() {
   const guests=guestsAtStop(state,line);
   const guestCaption=!guests?'':guests.elapsed<0?`${guests.cameo.names} wait by the ${guests.stop.name} sign.`:guests.elapsed<guestBoardingSeconds?`${guests.cameo.names} are running to board the tram.`:`${guests.cameo.names} are aboard.`;
   const showSignal=sigDist<105, isRed=crossing!==undefined&&redAt(state.t,crossing);
-  const ableOpen=!!q&&!state.doors&&state.v===0&&Math.abs(d)<=stopRange;
+  const ableOpen=penaltyRemaining===0&&!!q&&!state.doors&&state.v===0&&Math.abs(d)<=stopRange;
   const canRetry=!sprint&&!!q&&!state.doors&&state.v===0&&d<-stopRange&&d>=-skipRange;
   const tapping=pending(state.taps), lastTap=state.t-state.taps.lastAt<.27?state.taps.last:null;
   const multiStartRush=isMultiRace&&state.phase==='drive'&&state.index===1&&state.doors;
@@ -913,11 +930,11 @@ function AppGame() {
     `${obstacle} on the tracks. Brake, then sound the Horn.`):'';
   const penaltyNotice=state.until>state.t&&(state.flash.startsWith('Bike hit.')||state.flash.startsWith('Missed ')||state.flash.startsWith('Overshot '));
   const hitRecovery=state.needsPowerAfterHit?(rider?.blocking?`Bike hit. −${bikeHitPoints} points. Wait for clear track.`:'Track clear. Hold Power again.'):null;
-  const notice=penaltyRemaining>0?`Overshoot penalty (+${OVERSHOOT_PENALTY_SECONDS} s) — power unlocks in ${penaltyRemaining.toFixed(1)} s.`:multiStartRush?(tapping?`Passengers rushing aboard (${state.taps.inDone}/${state.taps.inTotal}). Get ready to close the doors!`:`All aboard! Close the doors (Space) and launch toward ${q?.name??'the next stop'}.`):multiStartReadyToDrive?`Doors closed! Hold Power (↑ / W) to accelerate to ${q?.name??'the next stop'}.`:hitRecovery??(penaltyNotice?state.flash:doorHeld?'A tourist is holding the doors for their friend.':lastDoorHold?'Their friend finally made it. Close the doors.':riderNotice|| (state.until>state.t?state.flash:state.doors?(tapping?'Doors open. Wait for the passenger taps.':q?'All taps complete. Close the doors.':sprint?'All taps complete. Close the doors to finish.':'All passengers off. Close the doors to finish.'):
+  const notice=penaltyRemaining>0?`Overshoot penalty (+${OVERSHOOT_PENALTY_SECONDS} s) at ${q?.name??'the stop'} — held on the marker (${penaltyRemaining.toFixed(1)} s) before doors unlock.`:multiStartRush?(tapping?`Passengers rushing aboard (${state.taps.inDone}/${state.taps.inTotal}). Get ready to close the doors!`:`All aboard! Close the doors (Space) and launch toward ${q?.name??'the next stop'}.`):multiStartReadyToDrive?`Doors closed! Hold Power (↑ / W) to accelerate to ${q?.name??'the next stop'}.`:hitRecovery??(penaltyNotice?state.flash:doorHeld?'A tourist is holding the doors for their friend.':lastDoorHold?'Their friend finally made it. Close the doors.':riderNotice|| (state.until>state.t?state.flash:state.doors?(tapping?'Doors open. Wait for the passenger taps.':q?'All taps complete. Close the doors.':sprint?'All taps complete. Close the doors to finish.':'All passengers off. Close the doors to finish.'):
     ableOpen?'At the marker. Open the doors.': showSignal&&isRed&&sigDist<braking+24?'Red signal. Brake before the crossing.':overLimit?'Over the limit. Ease off or brake.':d<-stopRange?'Past the marker. Stop to retry the approach.': d<=crawlDistance&&state.v<=crawlSpeed+.01?'Creep forward. Brake within 2 m of the marker.':d<braking+13&&state.v>1?'Brake for the platform.': !state.unlimited&&limit===35&&sigDist>=59&&sigDist<101?'25 km/h limit ahead.':'Watch your speed and line up at the stop.'));
   const cue=(():Cue=>{
     const v=state.v, buffer=.6+v*.38;
-    if(penaltyRemaining>0)return guide('Wait',`Penalty ${penaltyRemaining.toFixed(1)}s`);
+    if(penaltyRemaining>0)return guide('Wait',`Penalty ${penaltyRemaining.toFixed(1)}s · Open doors next`);
     if(state.doors)return doorHeld||tapping?guide('Wait','Passengers boarding'):guide('Close the doors',undefined,'doors');
     if(isRed&&sigDist<Math.max(16,braking+6+buffer)){
       if(v>.05&&sigDist<Math.max(7,braking+3+buffer))return guide('Brake now','Red signal','brake');
@@ -953,16 +970,18 @@ function AppGame() {
   const speedContents=<><span className="tram-speed-readout"><strong>{Math.round(speed).toString().padStart(2,'0')}</strong><span>km/h</span></span><small>{isMultiRace?`CLOSES ${clock(raceLeftSec)}`:sprint?'UNRANKED RUN':state.unlimited?'NO LIMIT':<><i>{limit}</i> LIMIT</>}</small></>;
   const speedClass='tram-speed'+(overLimit?' tram-over':'')+(state.unlimited?' tram-no-limit':'');
 
-  type StandingEntry={id:string;name:string;color:string;isSelf:boolean;s:number;served:number;doors:boolean;finished:boolean;finishTime:number|null;dnf:string|null;avgError:number|null;overshoots:number};
+  type StandingEntry={id:string;name:string;color:string;lane:number;isSelf:boolean;s:number;served:number;doors:boolean;finished:boolean;finishTime:number|null;dnf:string|null;avgError:number|null;overshoots:number};
   const sprintLength=speedLine.stops[speedLine.stops.length-1].at||1;
   const selfPlayer=players.find(p=>p.isSelf);
   const standings:StandingEntry[]=isMultiRace&&sprint?.raceId?(()=>{
     const participantSet=new Set(sprint.participants??[]);
+    const usedLanes=new Set<number>();
     const selfFinish=sprintComplete&&sprint.finishedAt!=null?Math.max(0,(sprint.finishedAt-sprint.startedAt)/1000):null;
     const selfEntry:StandingEntry={
       id:playerIdRef.current,
       name:selfPlayer?.name||sanitizeDriverName(driverName)||'You',
       color:selfPlayer?.color||'#9bdfcb',
+      lane:0,
       isSelf:true,
       s:state.s,
       served:sprintServed,
@@ -987,6 +1006,7 @@ function AppGame() {
         id:p.id,
         name:p.name,
         color:p.color,
+        lane:laneForParticipant(p.id,playerIdRef.current,sprint.participants,usedLanes),
         isSelf:false,
         s:rec&&t?rec.displayS:0,
         served:t?.served??0,
@@ -1005,6 +1025,7 @@ function AppGame() {
         id,
         name:'Rival',
         color:'#f0b971',
+        lane:laneForParticipant(id,playerIdRef.current,sprint.participants,usedLanes),
         isSelf:false,
         s:rec.displayS,
         served:t.served,
@@ -1027,6 +1048,7 @@ function AppGame() {
     });
     return list;
   })():[];
+  const trackRows=[...standings].sort((a,b)=>b.lane-a.lane);
   const myRankIndex=standings.findIndex(e=>e.isSelf);
   const myRank=myRankIndex>=0?myRankIndex+1:1;
   const winnerTime=standings.find(e=>e.finished&&e.finishTime!=null)?.finishTime??null;
@@ -1045,7 +1067,7 @@ function AppGame() {
           <span className="tram-race-pos">{ordinal(myRank)}/{standings.length}</span>
           <div className="tram-race-track" aria-hidden="true">
             {speedLine.stops.map(st=><i key={st.name} className="tram-race-stop" style={{left:`${(st.at/sprintLength)*100}%`}}/>)}
-            {standings.map(r=><b key={r.id} className={'tram-race-dot'+(r.isSelf?' tram-race-self':'')+(r.dnf?' tram-race-dnf':'')} style={{left:`${Math.max(0,Math.min(100,(r.s/sprintLength)*100))}%`,backgroundColor:r.color}} title={r.name}/>)}
+            {trackRows.map(r=><div key={r.id} className={'tram-race-lane'+(r.isSelf?' tram-race-lane-self':'')}><b className={'tram-race-dot'+(r.isSelf?' tram-race-self':'')+(r.dnf?' tram-race-dnf':'')} style={{left:`${Math.max(0,Math.min(100,(r.s/sprintLength)*100))}%`,backgroundColor:r.color}} title={`${r.name} · Track ${r.lane+1}`}/></div>)}
           </div>
           <span className="tram-race-gap">{gapBadge}</span>
         </div>}
@@ -1076,8 +1098,8 @@ function AppGame() {
           <p className="tram-rush-sub">{multiStartReadyToClose?`Press Space or tap Close Doors, then hold Power to ${q?.name??'the next stop'}.`:'Wait for the crowd to tap in — then close your doors to launch!'}</p>
         </div>}
         {showBandHint&&<div className="tram-band-hint" role="status">Stop inside the band to open doors.</div>}
-        {showBandGauge&&<div className="tram-band-gauge" data-aligned={ableOpen}>
-          {ableOpen?<strong role="status">Open doors</strong>:<span>{stopRange} m stop window</span>}
+        {showBandGauge&&<div className="tram-band-gauge" data-aligned={ableOpen} data-penalty={penaltyRemaining>0||undefined}>
+          {penaltyRemaining>0?<strong role="status">Penalty · {penaltyRemaining.toFixed(1)} s</strong>:ableOpen?<strong role="status">Open doors</strong>:<span>{stopRange} m stop window</span>}
           <div className="tram-band-scale" aria-hidden="true"><i/><b style={{left:`${bandPointer}%`}}/></div>
         </div>}
         <span className="tram-camera">{isMultiRace?<>MULTIPLAYER <i/> {standings.length} DRIVERS</>:<>CAB 01 <i/> {rainy?'SIDEWAYS RAIN':'DUSK'}</>}</span>
@@ -1166,7 +1188,7 @@ function AppGame() {
         <div className="tram-operations">
         <div className="tram-instruments">
           {speedUnlocked&&!sprint?<button type="button" className={speedClass+' tram-speed-switch'} data-fast={speed>=99.5} aria-label={`Unlimited speed. ${Math.round(speed)} kilometers per hour${state.unlimited?'':`, ${limit} limit`}.`} aria-pressed={state.unlimited} title="Toggle unlimited speed" onClick={toggleUnlimited}>{speedContents}</button>:<div className={speedClass}>{speedContents}</div>}
-          <div className="tram-next"><small>{sprint?`STOP ${Math.min(stops.length, boarding?state.index:state.index+1)} / ${stops.length}`:state.phase==='done'?'SERVICE ENDED':state.phase==='ready'?'DEPART FROM':practice?(boarding?'PRACTICE · AT PLATFORM':'PRACTICE · APPROACH'):boarding?'AT PLATFORM':`STOP ${state.index} / ${total}`} {!sprint&&<span>· {clock(state.t)}{q&&!state.doors?` / ${clock(q.due)}`:''}</span>}</small><strong>{state.phase==='ready'?stops[0].name:boarding?stops[state.index-1].name:q?.name??line.terminal}</strong>{showMarker?<StopMarkerCue distance={d} stopped={state.v===0} aligned={ableOpen} windowM={stopRange} braking={braking}/>:<span>{state.phase==='ready'?`Next: ${q?.name}`:boarding?(q?`Next: ${q.name}`:sprint?'Close doors after all taps to finish':'End of the line'):state.phase==='pause'?'Service paused':`${line.terminal} terminus`}</span>}</div>
+          <div className="tram-next"><small>{sprint?`STOP ${Math.min(stops.length, boarding?state.index:state.index+1)} / ${stops.length}`:state.phase==='done'?'SERVICE ENDED':state.phase==='ready'?'DEPART FROM':practice?(boarding?'PRACTICE · AT PLATFORM':'PRACTICE · APPROACH'):boarding?'AT PLATFORM':`STOP ${state.index} / ${total}`} {!sprint&&<span>· {clock(state.t)}{q&&!state.doors?` / ${clock(q.due)}`:''}</span>}</small><strong>{state.phase==='ready'?stops[0].name:boarding?stops[state.index-1].name:q?.name??line.terminal}</strong>{showMarker?<StopMarkerCue distance={d} stopped={state.v===0} aligned={ableOpen} windowM={stopRange} braking={braking} penalty={penaltyRemaining}/>:<span>{state.phase==='ready'?`Next: ${q?.name}`:boarding?(q?`Next: ${q.name}`:sprint?'Close doors after all taps to finish':'End of the line'):state.phase==='pause'?'Service paused':`${line.terminal} terminus`}</span>}</div>
           <button type="button" className={'tram-bell'+(rider?.blocking&&!rider.clearing&&rider.kind!=='photo'?' tram-horn-alert':'')+coached('horn')} onPointerUp={touchHorn} onClick={e=>{const last=hornTouch.current,tap=e.nativeEvent as PointerEvent;if(!last||tap.pointerId!==last.id||e.timeStamp-last.at>500)horn();}} aria-label="Sound horn" title="Sound horn (H)" disabled={state.phase!=='drive'}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 9h4l7-5v16l-7-5H3zM17 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg><small>Horn</small></button>
         </div>
         <div className="tram-coach-row"><div className="tram-live-score">{sprint?<><small>{isMultiRace?`POS ${ordinal(myRank)}`:'TIME'}</small><strong className="tram-sprint-clock">{elapsed}</strong></>:<><small>SCORE</small><strong>{score+state.coffee} <span>pts</span></strong></>}</div><div className="tram-mode-toggles" role="group" aria-label="Driving modes">
@@ -1207,7 +1229,7 @@ function AppGame() {
         onLeaveLiveRoom={()=>{void leaveLiveRoom(true);}}
       />
     </section>}</CabFrame>
-    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label={isMultiRace?'Multiplayer route and rules':'Speed run route and rules'}><div className="tram-route"><div className="tram-subhead"><h2>{isMultiRace?'Multiplayer race':'Three-stop speed run'}</h2><span>{isMultiRace?'PARALLEL-TRACK RACE':'STOPPING CHALLENGE'}</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">{isMultiRace?`Three-stop multiplayer race across 2–4 drivers. Rival trams run on the left track with live brake and door lights, and horn blasts echo across nearby trams. Pausing is disabled during multiplayer races. Overshooting a stop resets you ${OVERSHOOT_ROLLBACK_METRES} m back with a +${OVERSHOOT_PENALTY_SECONDS} s penalty. The race closes automatically after 3:00.`:'The clock starts when you tap Play unranked. It keeps running if you pause. Wait for passengers to tap out and in at every stop, then close the doors. The last close stops the clock. Pass a stop without serving it and the run ends. Restart from Jan Pieter Heijestraat; there are no checkpoints. No signals or encounters. Your best time is saved in this browser.'}</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
+    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label={isMultiRace?'Multiplayer route and rules':'Speed run route and rules'}><div className="tram-route"><div className="tram-subhead"><h2>{isMultiRace?'Multiplayer race':'Three-stop speed run'}</h2><span>{isMultiRace?'DEDICATED-TRACK RACE':'STOPPING CHALLENGE'}</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">{isMultiRace?`Three-stop multiplayer race across 2–4 drivers, each on their own dedicated parallel track with live brake and door lights, and horn blasts that echo across nearby trams. Pausing is disabled during multiplayer races. Overshooting a stop holds your tram on the station marker for a +${OVERSHOOT_PENALTY_SECONDS} s penalty before doors unlock. The race closes automatically after 3:00.`:'The clock starts when you tap Play unranked. It keeps running if you pause. Wait for passengers to tap out and in at every stop, then close the doors. The last close stops the clock. Pass a stop without serving it and the run ends. Restart from Jan Pieter Heijestraat; there are no checkpoints. No signals or encounters. Your best time is saved in this browser.'}</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
       <section className="tram-guide" aria-labelledby="tram-facts-title">
         <div className="tram-subhead"><h2 id="tram-facts-title">Amsterdam tram fun facts</h2></div>
         <p><strong>Leidseplein, 1875.</strong> Amsterdam's first tram was pulled by horses. It ran between Leidseplein and Plantage Kerklaan. The first electric tram followed in 1900.</p>

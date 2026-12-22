@@ -4,7 +4,11 @@ import type {TrackBand} from './stopBand';
 import {guestBoardingSeconds,stationGuests,type GuestScene} from './stationGuests';
 import type {RivalRenderState} from './multiplayer';
 export type BoardingRushScene={stopAt:number;elapsed:number;inDone:number;inTotal:number};
-export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:number,rain:boolean,line:Line,ride={speed:0,pitch:0,reduced:false},rider?:{at:number;x:number;side:number;kind:Encounter;blocking:boolean;clearing:boolean;posing:boolean;photoFlash:boolean},wiper=0,doorScene?:number,xxl=false,guests?:GuestScene,band?:TrackBand,rivals?:RivalRenderState[],rush?:BoardingRushScene) {
+const TRACK_SPACING=2.92;
+export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:number,rain:boolean,line:Line,ride={speed:0,pitch:0,reduced:false},rider?:{at:number;x:number;side:number;kind:Encounter;blocking:boolean;clearing:boolean;posing:boolean;photoFlash:boolean},wiper=0,doorScene?:number,xxl=false,guests?:GuestScene,band?:TrackBand,rivals?:RivalRenderState[],rush?:BoardingRushScene,trackCount=2) {
+  const lanes=Math.max(2,Math.min(4,trackCount));
+  const extraLeft=(lanes-2)*TRACK_SPACING;
+  const trackCenters=Array.from({length:lanes},(_,i)=>-i*TRACK_SPACING);
   const motion=ride.reduced?0:Math.min(1,ride.speed/8.5), f=h*.92;
   // Movement is attached to track position, not to time. A stopped cab never rolls.
   const horizon=h*(.442+ride.pitch*.017+Math.sin(s*2.35)*motion*.0028);
@@ -37,16 +41,17 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
   for(let k=Math.floor((s+160)/8)*8;k+8>s+1.7;k-=8){const z=Math.max(s+1.7,k), far=k+8.05;
     const canal=line.canals.some(c=>Math.abs(k+4-c)<18);
     const zone=zoneAt(line,k), broad=zone==='west'||zone==='docks';
-    ground(-9.5,9.5,z,far,rain?'#465358':k%16===0?'#716966':'#736d69');
-    ground(-7.8,-6.4,z,far,'#905f52');ground(6.4,7.8,z,far,'#905f52');
-    ground(-10,-7.9,z,far,'#a29888',.13);ground(7.9,10,z,far,'#a29888',.13);
-    if(broad){const verge=zone==='west'?'#788776':'#8f8580';ground(-18,-10,z,far,verge,.1);ground(10,18,z,far,verge,.1);}
+    ground(-9.5-extraLeft,9.5,z,far,rain?'#465358':k%16===0?'#716966':'#736d69');
+    ground(-7.8-extraLeft,-6.4-extraLeft,z,far,'#905f52');ground(6.4,7.8,z,far,'#905f52');
+    ground(-10-extraLeft,-7.9-extraLeft,z,far,'#a29888',.13);ground(7.9,10,z,far,'#a29888',.13);
+    if(broad){const verge=zone==='west'?'#788776':'#8f8580';ground(-18-extraLeft,-10-extraLeft,z,far,verge,.1);ground(10,18,z,far,verge,.1);}
     for(const side of [-1,1]){
+      const shift=side===-1?-extraLeft:0;
       if(canal){
-        ground(side*9,side*41,z,far,rain?'#425d63':'#537e7e',-1.15);
-        for(let j=0;j<4;j++){const a=side*(11+j*5+(k%3));seg([p(a,-1.11,z+.7),p(a+side*(1+(j%3)),-1.11,z+.7)],rain?'#a2b7ad25':'#d9c09960',1)}
-        wall(side*9.4,z,far,.2,.33,'#253d3e');wall(side*9.4,z,far,1,1.11,'#314749');
-        for(let a=0;a<8;a+=2){if(k+a>=s+2)seg([p(side*9.4,.13,k+a),p(side*9.4,1.09,k+a)],'#384543',Math.min(5,f/(k+a-s)*.048));}
+        ground(side*9+shift,side*41+shift,z,far,rain?'#425d63':'#537e7e',-1.15);
+        for(let j=0;j<4;j++){const a=side*(11+j*5+(k%3))+shift;seg([p(a,-1.11,z+.7),p(a+side*(1+(j%3)),-1.11,z+.7)],rain?'#a2b7ad25':'#d9c09960',1)}
+        wall(side*9.4+shift,z,far,.2,.33,'#253d3e');wall(side*9.4+shift,z,far,1,1.11,'#314749');
+        for(let a=0;a<8;a+=2){if(k+a>=s+2)seg([p(side*9.4+shift,.13,k+a),p(side*9.4+shift,1.09,k+a)],'#384543',Math.min(5,f/(k+a-s)*.048));}
       }else if(side===museumSide&&k+4>=museumStart&&k+4<museumEnd){
         // A brick forecourt opens where the row houses would otherwise hide the museum.
         museumGround(-64,-9.75,z,far,k%16===0?'#a77c68':'#ac806c',.13);
@@ -68,7 +73,7 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
       }else{
         const ix=(Math.round(k/8)*7+(side===-1?3:0))%8;
         const bh=(zone==='west'?5.7:zone==='docks'?10.6:8.3)+(ix%5)*1.4+(zone==='centre'&&ix===6?3.1:0);
-        const xb=side*((broad?14.2:10.5)+(ix%2)*.45), xe=xb+side*(5.3+ix%3);
+        const xb=side*((broad?14.2:10.5)+(ix%2)*.45)+shift, xe=xb+side*(5.3+ix%3);
         const col=zone==='docks'?['#8c7772','#8e8183','#a19287','#766c71'][ix%4]:zone==='west'?['#92776b','#9e8579','#b59b81','#817e72'][ix%4]:palette[ix];
         const zn=Math.max(s+1.7,k+.25), zf=k+7.77;
         wall(xb,zn,zf,.09,bh,col);
@@ -86,27 +91,34 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
           if(k-s<85)wall(xx-side*.024,Math.max(a+.43,s+1.7),Math.max(a+.53,s+1.7),y+.13,y+1.3,'#d3b99f');
         }
         if(ix%2===0){wall(xb-side*.04,zn,zf,.35,.55,'#554744');wall(xb-side*.05,zn,zf,2.8,3,'#e1bb96');}
-        if(ix===3||ix===6){const a=k+3.3;if(a-s>3){const base=p(side*8.85,.12,a),top=p(side*8.85,5.35,a),rr=(base[1]-top[1]);seg([base,top],'#514a42',Math.max(1,rr*.054));for(let j=0;j<6;j++){g.beginPath();g.ellipse(top[0]+Math.sin(j*1.42)*rr*.19,top[1]+Math.cos(j*1.8)*rr*.19,rr*.22,rr*.28,0,0,7);g.fillStyle=['#57685a','#647659','#758161','#5e7558'][j%4];g.fill()}}}
+        if(ix===3||ix===6){const a=k+3.3;if(a-s>3){const base=p(side*8.85+shift,.12,a),top=p(side*8.85+shift,5.35,a),rr=(base[1]-top[1]);seg([base,top],'#514a42',Math.max(1,rr*.054));for(let j=0;j<6;j++){g.beginPath();g.ellipse(top[0]+Math.sin(j*1.42)*rr*.19,top[1]+Math.cos(j*1.8)*rr*.19,rr*.22,rr*.28,0,0,7);g.fillStyle=['#57685a','#647659','#758161','#5e7558'][j%4];g.fill()}}}
         if(ix===5&&k-s>5&&k-s<98){
-          const bz=k+3.8,x=side*7.85, a=p(x,.49,bz),b=p(x,.49,bz+2.1),d=p(x,.84,bz+.9),r=Math.max(1,Math.abs(a[1]-p(x,0,bz)[1]));
+          const bz=k+3.8,x=side*7.85+shift, a=p(x,.49,bz),b=p(x,.49,bz+2.1),d=p(x,.84,bz+.9),r=Math.max(1,Math.abs(a[1]-p(x,0,bz)[1]));
           for(const q of [a,b]){g.beginPath();g.ellipse(q[0],q[1],r*.65,r,.08,0,7);g.strokeStyle='#293637';g.lineWidth=Math.max(1,r*.14);g.stroke()}
           seg([a,d,b,a,p(x,1.08,bz+.4)],'#b0bd93',Math.max(1,r*.13));
         }
       }
     }
-    for(const x of [-4.7,4.7]){const start=Math.max(z,k+2);if(start<k+4.7)ground(x-.05,x+.05,start,k+4.7,'#d8c8a8',.017);}
+    for(const x of [-4.7-extraLeft,4.7]){const start=Math.max(z,k+2);if(start<k+4.7)ground(x-.05,x+.05,start,k+4.7,'#d8c8a8',.017);}
     // Embedded track and paving joints give a nearby optic-flow cue even at walking speed.
     for(let part=0;part<4;part++){
       const j=k+part*2+.36;
       if(j+.067<=z||j-s>47)continue;
       const a=Math.max(j,z);
-      for(const x of [-2.92,0])ground(x-1.23,x+1.23,a,j+.067,rain?'#354446':'#5c5550',.009);
-      for(const side of [-1,1])ground(side*6.4,side*7.8,a,j+.062,'#704e43',.018);
+      for(const tx of trackCenters)ground(tx-1.23,tx+1.23,a,j+.067,rain?'#354446':'#5c5550',.009);
+      ground(-7.8-extraLeft,-6.4-extraLeft,a,j+.062,'#704e43',.018);
+      ground(6.4,7.8,a,j+.062,'#704e43',.018);
     }
-    for(const x of [-3.65,-2.2,-.73,.73]){ground(x-.073,x+.073,z,far,'#414546',.011);ground(x-.027,x+.027,z,far,rain?'#b2bec0':'#cec3b1',.017)}
-    seg([p(0,5.25,z),p(0,5.25,far)],'#4d565ba5',1.15);
-    seg([p(-2.92,5.25,z),p(-2.92,5.25,far)],'#4d565ba5',1.07);
-    if(k%32===0&&k-s>2){for(const side of [-1,1]){const x=side*8.56,a=p(x,.15,k),b=p(x,5.6,k);seg([a,b],'#455053',Math.max(1,f/(k-s)*.053));}seg([p(-8.56,5.6,k),p(0,5.25,k),p(8.56,5.6,k)],'#495359a8',1);}
+    for(const tx of trackCenters){
+      for(const x of [tx-.73,tx+.73]){ground(x-.073,x+.073,z,far,'#414546',.011);ground(x-.027,x+.027,z,far,rain?'#b2bec0':'#cec3b1',.017);}
+      seg([p(tx,5.25,z),p(tx,5.25,far)],tx===0?'#4d565ba5':'#4d565b92',tx===0?1.15:1.02);
+    }
+    if(k%32===0&&k-s>2){
+      const leftPole=-8.56-extraLeft, rightPole=8.56;
+      for(const x of [leftPole,rightPole]){const a=p(x,.15,k),b=p(x,5.6,k);seg([a,b],'#455053',Math.max(1,f/(k-s)*.053));}
+      const span=[p(leftPole,5.6,k),...trackCenters.slice().reverse().map(tx=>p(tx,5.25,k)),p(rightPole,5.6,k)];
+      seg(span,'#495359a8',1);
+    }
     for(const q of platforms){ if(k>q.at+8 || far<q.at-32)continue;
       const a=Math.max(z,q.at-33),b=Math.min(far,q.at+10);if(b<=a)continue;
       ground(2.22,6.45,a,b,'#ada89a',.3);wall(2.22,a,b,0,.31,'#635d54');ground(2.25,2.44,a,b,'#eacb76',.325);
@@ -118,6 +130,21 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
       }}
     }
     if(crossing>=k&&crossing<far&&crossing-s>2){for(let b=0;b<9;b++)ground(-7.2+b*1.58,-6.6+b*1.58,crossing-1,crossing+1.9,'#bfbab0',.024);}
+  }
+  if(rivals&&rivals.length){
+    // Draw subtle stopping-window bands on each rival track at upcoming stations.
+    const nearPlane=s+1.7, y=.025;
+    for(const stop of platforms){
+      if(stop.at<=0)continue;
+      const bandFar=stop.at+2, bandNear=Math.max(nearPlane,stop.at-2);
+      if(bandFar<=nearPlane||stop.at-s>75)continue;
+      for(const tx of trackCenters.slice(1)){
+        poly([p(tx-1.22,y,bandNear),p(tx+1.22,y,bandNear),p(tx+1.22,y,bandFar),p(tx-1.22,y,bandFar)],'#c2e4ef2a');
+        if(stop.at>=nearPlane){
+          seg([p(tx-1.22,y,stop.at),p(tx+1.22,y,stop.at)],'#e7f4f860',1.1);
+        }
+      }
+    }
   }
   if(band&&band.far>s+1.7){
     // Clip to the camera near plane rather than shortening or moving the actual target.
@@ -361,19 +388,20 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
     }
   }
   if(rivals&&rivals.length){
-    const nearPlane=s+1.8, maxView=s+175, cx=-2.92, xL=cx-1.08, xR=cx+1.08, tramLen=13.5;
+    const nearPlane=s+1.8, maxView=s+175, tramLen=13.5;
     const visible=rivals
       .filter(r=>r.s>nearPlane&&r.s-tramLen<maxView)
-      .sort((a,b)=>b.s-a.s);
+      // Draw outermost left tracks first (lane 3 -> 2 -> 1) so nearer tracks naturally occlude farther ones.
+      .sort((a,b)=>b.lane-a.lane||b.s-a.s);
     const rivalTags:{left:number;top:number;width:number;height:number}[]=[];
     for(const r of visible){
+      const lane=Math.max(1,Math.min(3,r.lane));
+      const cx=-lane*TRACK_SPACING, xL=cx-1.08, xR=cx+1.08;
       const zFront=r.s, zRear=r.s-tramLen;
       const zNear=Math.max(nearPlane,zRear), zFar=Math.min(maxView,zFront);
       if(zFar<=zNear+.1)continue;
-      const crowded=visible.some(other=>other.id!==r.id&&Math.abs(other.s-r.s)<tramLen+1);
       g.save();
       if(r.dnf)g.globalAlpha=.46;
-      else if(crowded)g.globalAlpha=.82;
       // Undercarriage shadow and roof
       ground(xL-.14,xR+.14,zNear,zFar,'#1521265c',.03);
       ground(xL+.06,xR-.06,zNear,zFar,'#4c626b',3.22);
