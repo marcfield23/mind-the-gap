@@ -4,6 +4,7 @@ const DEFAULT_SUPABASE_URL = 'https://oxxfnfzqpmycfehijktf.supabase.co';
 const DEFAULT_SUPABASE_KEY = 'sb_publishable_unmJRVD-jTXwbQ94Zpwq-Q_3dMsEx1A';
 
 const DRIVER_NAME_KEY = 'mind-the-gap:driver-name';
+const TRAM_COLOR_KEY = 'mind-the-gap:tram-color';
 const SESSION_PLAYER_ID_KEY = 'mind-the-gap:session-player-id';
 
 export const LIVE_ROOM_TOPIC = import.meta.env.VITE_LIVE_ROOM_TOPIC || 'speedrun:live';
@@ -13,6 +14,17 @@ export const LOBBY_COUNTDOWN_MS = 10_000;
 export const MAX_RACE_DURATION_MS = 3 * 60 * 1000;
 export const OVERSHOOT_PENALTY_SECONDS = 5;
 export const TELEMETRY_INTERVAL_MS = 65;
+
+export const TRAM_COLOR_OPTIONS = [
+  {name: 'GVB Mint', value: '#9bdfcb'},
+  {name: 'Canal Gold', value: '#f0b971'},
+  {name: 'Tulip Coral', value: '#f08c7d'},
+  {name: 'Prinsen Sky', value: '#7eb8f2'},
+  {name: 'GVB Blue', value: '#4a90d9'},
+  {name: 'Oranje', value: '#f07c3e'},
+  {name: 'Lavender', value: '#b89cf2'},
+  {name: 'Brick Red', value: '#d95f5f'},
+] as const;
 
 export const RACER_COLORS = [
   '#9bdfcb', // GVB Mint
@@ -77,6 +89,7 @@ export type HornEvent = {
 type PresenceMeta = {
   id: string;
   name: string;
+  color?: string;
   joinedAt: number;
   activity?: PlayerActivity;
   joinedRaceAt?: number;
@@ -157,6 +170,30 @@ export function sanitizeDriverName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 18);
 }
 
+export function sanitizeTramColor(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  const match = TRAM_COLOR_OPTIONS.find(option => option.value.toLowerCase() === normalized);
+  return match ? match.value : null;
+}
+
+export function loadTramColor(): string {
+  try {
+    return sanitizeTramColor(window.localStorage.getItem(TRAM_COLOR_KEY) ?? undefined) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveTramColor(color: string): void {
+  try {
+    const cleaned = sanitizeTramColor(color);
+    if (cleaned) window.localStorage.setItem(TRAM_COLOR_KEY, cleaned);
+  } catch {
+    /* Ignore storage restrictions. */
+  }
+}
+
 export function isPlayerActivelyRacing(player: RoomPlayer, nowEpochMs = Date.now()): boolean {
   if (player.activity !== 'racing') return false;
   if (player.raceStartedAt == null) return true;
@@ -209,6 +246,7 @@ export class LiveSpeedRunRoom {
   private callbacks: MultiplayerCallbacks;
   private joinedAt: number;
   private name: string;
+  private color: string | undefined;
   private activity: PlayerActivity = 'room';
   private joinedRaceAt: number | undefined;
   private readyToStart = false;
@@ -218,9 +256,10 @@ export class LiveSpeedRunRoom {
   private lastSendAt = 0;
   private seq = 0;
 
-  constructor(playerId: string, name: string, callbacks: MultiplayerCallbacks) {
+  constructor(playerId: string, name: string, callbacks: MultiplayerCallbacks, color?: string) {
     this.playerId = playerId;
     this.name = sanitizeDriverName(name) || 'Driver';
+    this.color = sanitizeTramColor(color) ?? undefined;
     this.callbacks = callbacks;
     this.joinedAt = Date.now();
     this.supabase = getSupabaseClient();
@@ -258,6 +297,7 @@ export class LiveSpeedRunRoom {
           entries.push({
             id: latest.id || key,
             name: sanitizeDriverName(latest.name || 'Driver') || 'Driver',
+            color: sanitizeTramColor(latest.color) ?? undefined,
             joinedAt: typeof latest.joinedAt === 'number' ? latest.joinedAt : Date.now(),
             activity,
             joinedRaceAt: typeof latest.joinedRaceAt === 'number' ? latest.joinedRaceAt : undefined,
@@ -285,7 +325,7 @@ export class LiveSpeedRunRoom {
           readyToStart: Boolean(entry.readyToStart),
           raceId: entry.raceId ?? null,
           raceStartedAt: entry.raceStartedAt ?? null,
-          color: RACER_COLORS[idx % RACER_COLORS.length],
+          color: entry.color ?? RACER_COLORS[idx % RACER_COLORS.length],
           isSelf: entry.id === this.playerId,
         }));
         this.callbacks.onPlayers(players);
@@ -342,6 +382,7 @@ export class LiveSpeedRunRoom {
     const payload: PresenceMeta = {
       id: this.playerId,
       name: this.name,
+      color: this.color,
       joinedAt: this.joinedAt,
       activity: this.activity,
       joinedRaceAt: this.joinedRaceAt,
@@ -360,6 +401,13 @@ export class LiveSpeedRunRoom {
     const cleaned = sanitizeDriverName(name) || 'Driver';
     if (cleaned === this.name) return;
     this.name = cleaned;
+    await this.trackPresence();
+  }
+
+  async setColor(color: string): Promise<void> {
+    const cleaned = sanitizeTramColor(color);
+    if (!cleaned || cleaned === this.color) return;
+    this.color = cleaned;
     await this.trackPresence();
   }
 

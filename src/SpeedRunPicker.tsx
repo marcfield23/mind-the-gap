@@ -3,6 +3,7 @@ import {speedRunPath, sprintTime} from './speedRun';
 import {
   MAX_ROOM_PLAYERS,
   MIN_RACE_PLAYERS,
+  TRAM_COLOR_OPTIONS,
   isPlayerActivelyRacing,
   type ConnectionStatus,
   type RoomPlayer,
@@ -16,6 +17,8 @@ export type SpeedRunPickerProps = {
   bestSprint: number | null;
   driverName: string;
   onDriverNameChange: (name: string) => void;
+  tramColor: string;
+  onTramColorChange: (color: string) => void;
   connectionStatus: ConnectionStatus;
   connectionError: string | null;
   players: RoomPlayer[];
@@ -41,6 +44,8 @@ export function SpeedRunPicker({
   bestSprint,
   driverName,
   onDriverNameChange,
+  tramColor,
+  onTramColorChange,
   connectionStatus,
   connectionError,
   players,
@@ -163,6 +168,32 @@ export function SpeedRunPicker({
             onChange={e => onDriverNameChange(e.target.value)}
             autoComplete="nickname"
           />
+        </div>
+
+        <div className="tram-mp-color-row">
+          <span className="tram-mp-color-label">
+            Tram color <span>{TRAM_COLOR_OPTIONS.find(c => c.value.toLowerCase() === tramColor.toLowerCase())?.name ?? 'Custom'}</span>
+          </span>
+          <div className="tram-mp-swatches" role="radiogroup" aria-label="Tram color">
+            {TRAM_COLOR_OPTIONS.map(option => {
+              const selected = option.value.toLowerCase() === tramColor.toLowerCase();
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={option.name}
+                  title={option.name}
+                  className={`tram-mp-color-btn${selected ? ' tram-mp-color-selected' : ''}`}
+                  style={{backgroundColor: option.value}}
+                  onClick={() => onTramColorChange(option.value)}
+                >
+                  {selected && <span aria-hidden="true">✓</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {players.length > 0 && (

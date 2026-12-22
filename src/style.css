@@ -374,6 +374,14 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 .tram-mp-roster li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px 10px;border:1px solid #3e5b65;border-radius:7px;background:#1a2f38}
 .tram-mp-roster li.tram-mp-self{border-color:#78b7a7;background:#203a41}
 .tram-mp-swatch{width:12px;height:12px;border-radius:3px;flex:none;box-shadow:0 0 0 1px #0f1c23}
+.tram-mp-color-row{display:grid;gap:6px}
+.tram-mp-color-label{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:700;color:#dcebe9}
+.tram-mp-color-label span{font-size:11px;font-weight:600;color:#b8d0d2}
+.tram-mp-swatches{display:flex;flex-wrap:wrap;gap:7px}
+.tram-mp-color-btn{width:28px;height:28px;padding:0;border-radius:6px;border:2px solid #0f1c23;box-shadow:0 0 0 1px #4f6c75;color:#112028;font-size:13px;font-weight:900;line-height:1;display:grid;place-items:center;cursor:pointer;transition:transform 100ms ease,box-shadow 100ms ease}
+.tram-mp-color-btn:hover{transform:translateY(-1px)}
+.tram-mp-color-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.tram-mp-color-btn.tram-mp-color-selected{border-color:#fff;box-shadow:0 0 0 2px #9bdfcb88}
 .tram-mp-name{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:14px}
 .tram-mp-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tram-mp-name small{font-size:11px;color:var(--tram-mint);font-weight:700}

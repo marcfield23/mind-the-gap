@@ -21,8 +21,11 @@ import {
   getSessionPlayerId,
   isPlayerActivelyRacing,
   loadDriverName,
+  loadTramColor,
   sanitizeDriverName,
+  sanitizeTramColor,
   saveDriverName,
+  saveTramColor,
   type ConnectionStatus,
   type RaceStartEvent,
   type RivalRenderState,
@@ -246,6 +249,9 @@ function AppGame() {
   const [driverName,setDriverName]=useState<string>(()=>loadDriverName()||`Driver ${playerIdRef.current.slice(0,2).toUpperCase()}`);
   const driverNameRef=useRef(driverName);
   driverNameRef.current=driverName;
+  const [tramColor,setTramColor]=useState<string>(()=>loadTramColor());
+  const tramColorRef=useRef(tramColor);
+  tramColorRef.current=tramColor;
   const [connectionStatus,setConnectionStatus]=useState<ConnectionStatus>('idle');
   const [connectionError,setConnectionError]=useState<string|null>(null);
   const [players,setPlayers]=useState<RoomPlayer[]>([]);
@@ -507,7 +513,7 @@ function AppGame() {
         if(g.sprint?.raceId!==ev.raceId||g.phase!=='drive')return;
         if(Math.abs(ev.s-g.s)<=130)chime('remote-horn');
       },
-    });
+    },tramColorRef.current||undefined);
     roomRef.current=room;
     room.connect();
   };
@@ -632,6 +638,13 @@ function AppGame() {
       const latest=sanitizeDriverName(driverNameRef.current)||`Driver ${playerIdRef.current.slice(0,2).toUpperCase()}`;
       void roomRef.current?.setName(latest);
     },260);
+  };
+  const handleTramColorChange=(color:string)=>{
+    const cleaned=sanitizeTramColor(color);
+    if(!cleaned)return;
+    setTramColor(cleaned);
+    saveTramColor(cleaned);
+    void roomRef.current?.setColor(cleaned);
   };
   const joinRace=()=>{
     activateAudio();
@@ -805,7 +818,7 @@ function AppGame() {
       const cameraPitch=reduced?0:pitch, signal=z!==undefined&&redAt(m.t,z);
       const rivals=buildRivals(n,m.sprint?.raceId,m.sprint?.participants);
       const trackCount=m.sprint?.raceId?Math.max(2,Math.min(4,Math.max(m.sprint.participants?.length??2,1+rivals.length))):2;
-      const rivalsKey=rivals.length?rivals.map(rv=>`${rv.id}:${rv.lane}:${rv.s.toFixed(2)}:${rv.doors?1:0}:${rv.braking?1:0}:${rv.finished?1:0}:${rv.dnf?1:0}`).join('|'):'';
+      const rivalsKey=rivals.length?rivals.map(rv=>`${rv.id}:${rv.lane}:${rv.color}:${rv.s.toFixed(2)}:${rv.doors?1:0}:${rv.braking?1:0}:${rv.finished?1:0}:${rv.dnf?1:0}`).join('|'):'';
       const rush:BoardingRushScene|undefined=m.sprint?.raceId&&m.phase==='drive'&&m.index===1&&m.doors?{
         stopAt:line.stops[0].at,
         elapsed:m.t,
@@ -980,7 +993,7 @@ function AppGame() {
     const selfEntry:StandingEntry={
       id:playerIdRef.current,
       name:selfPlayer?.name||sanitizeDriverName(driverName)||'You',
-      color:selfPlayer?.color||'#9bdfcb',
+      color:selfPlayer?.color||tramColor||'#9bdfcb',
       lane:0,
       isSelf:true,
       s:state.s,
@@ -1215,6 +1228,8 @@ function AppGame() {
         bestSprint={bestSprint.current??null}
         driverName={driverName}
         onDriverNameChange={handleDriverNameChange}
+        tramColor={selfPlayer?.color||tramColor||'#9bdfcb'}
+        onTramColorChange={handleTramColorChange}
         connectionStatus={connectionStatus}
         connectionError={connectionError}
         players={players}
