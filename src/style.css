@@ -266,7 +266,7 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 
 
 /* Let the opening copy, rather than a fixed windshield height, set its minimum space. */
-.tram-game[data-phase=ready]:not(.tram-full *) .tram-window{display:grid;height:auto;min-height:clamp(258px,58vw,432px)}
+.tram-game[data-phase=ready]:not([data-picker-open]):not(.tram-full *) .tram-window{display:grid;height:auto;min-height:clamp(258px,58vw,432px)}
 .tram-game[data-phase=ready]:not(.tram-full *) .tram-window canvas{position:absolute;inset:0}
 .tram-game[data-phase=ready]:not(.tram-full *) .tram-start{position:relative;inset:auto}
 /* Use spare windshield height above the opening, while keeping short windows scrollable. */
@@ -282,8 +282,8 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 .tram-sprint-stops li[aria-current=step]{border-color:#558d81;font-weight:750}
 .tram-sprint-stops li span{font-variant-numeric:tabular-nums;font-weight:700;color:#30685e}
 .tram-game[data-phase=ready] .tram-camera{visibility:hidden}
-@media(max-width:589px){.tram-game[data-phase=ready]:not(.tram-full *) .tram-window{min-height:258px}}
-.tram-game[data-picker-open]>:not(.tram-ranked-picker),.tram-ranked-picker[hidden]{display:none}
+@media(max-width:589px){.tram-game[data-phase=ready]:not([data-picker-open]):not(.tram-full *) .tram-window{min-height:258px}}
+.tram-game[data-picker-open]>:not(.tram-ranked-picker),.tram-game[data-picker-open][data-phase=ready]:not(.tram-full *)>.tram-window,.tram-ranked-picker[hidden]{display:none}
 .tram-ranked-picker{width:min(100%,460px);margin-inline:auto;padding:18px 16px;color:#f5f6ed}
 .tram-full .tram-game[data-picker-open]{display:block;overflow:auto}
 .tram-ranked-picker h2{margin:0 0 14px;line-height:1.1;font-size:clamp(24px,6vw,32px);color:#f5f6ed;letter-spacing:-.035em;scroll-margin-block-start:76px}

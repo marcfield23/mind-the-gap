@@ -377,6 +377,11 @@ function AppGame() {
     },force);
   };
   const reset=(start:boolean,lineId=model.current.lineId,sprint=false)=>{
+    if(start){
+      pickerOpener.current=null;
+      setPickerOpen(false);
+      if(roomRef.current){void leaveLiveRoom(false);}
+    }
     stopAnnouncement();const old=model.current;
     if(!old.sprint)normalUnlimited.current=old.unlimited;
     sprintAccumRef.current=0;
@@ -1123,7 +1128,7 @@ function AppGame() {
         {state.phase==='drive'&&doorHeld&&<div className="tram-moment tram-door-moment tram-cash-moment" role="status"><small>LEIDSEPLEIN</small><strong>“Can I pay cash?”</strong><p>No cash on board. Tap your contactless card or phone.</p></div>}
         {state.phase==='drive'&&bell&&<div className="tram-moment tram-bell-moment"><small>BAKFIETS BACKCHAT</small><strong>Ding ding!</strong></div>}
         {pipMoment&&<div className="tram-moment tram-photo-moment">{pipMoment}</div>}
-        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-quiet tram-drive-start" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-main" type="button" onClick={openSpeedRun} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='speedrun'} aria-describedby="tram-sprint-intro">Start speed run</button><button className="tram-quiet tram-drive-start" type="button" onClick={openMultiplayer} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='multiplayer'}>Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 challenge · Three stops against the clock or 2–4 player multiplayer.</p></div></div>}
+        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-main" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-quiet tram-drive-start" type="button" onClick={openSpeedRun} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='speedrun'} aria-describedby="tram-sprint-intro">Start speed run</button><button className="tram-quiet tram-drive-start" type="button" onClick={openMultiplayer} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='multiplayer'}>Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 challenge · Three stops against the clock or 2–4 player multiplayer.</p></div></div>}
         {state.phase==='pause'&&<div className="tram-overlay tram-centre"><div><h2>Service paused</h2><div className="tram-pause-actions"><button className="tram-main" type="button" onClick={pause}>Resume driving</button><button className="tram-quiet" type="button" onClick={endRun}>End run</button><button className="tram-quiet" type="button" onClick={()=>reset(false)}>Restart</button></div><p>{sprint?'The clock keeps running while paused.':'End run to see your score and stats so far.'}</p></div></div>}
         {state.phase==='done'&&sprint&&isMultiRace&&<section className="tram-results tram-sprint-results tram-mp-results" aria-labelledby="tram-results-title">
           <div className="tram-results-card tram-mp-results-card">
