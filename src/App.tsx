@@ -1045,7 +1045,7 @@ function AppGame() {
           {ableOpen?<strong role="status">Open doors</strong>:<span>{stopRange} m stop window</span>}
           <div className="tram-band-scale" aria-hidden="true"><i/><b style={{left:`${bandPointer}%`}}/></div>
         </div>}
-        <span className="tram-camera">{isMultiRace?<>LIVE ROOM <i/> {standings.length} DRIVERS</>:<>CAB 01 <i/> {rainy?'SIDEWAYS RAIN':'DUSK'}</>}</span>
+        <span className="tram-camera">{isMultiRace?<>MULTIPLAYER <i/> {standings.length} DRIVERS</>:<>CAB 01 <i/> {rainy?'SIDEWAYS RAIN':'DUSK'}</>}</span>
         {showSignal&&state.phase==='drive'&&<div className={'tram-signal '+(isRed?'tram-red':'')}><i/>{isRed?'Red signal':'Signal clear'} · {Math.ceil(sigDist)} m</div>}
         {rider?.blocking&&state.phase==='drive'&&<div className="tram-rider-alert"><span aria-hidden="true">!</span>{hit?'Bike hit':rider.clearing?`${obstacle} moving off`:`${obstacle} ahead`} {!hit&&` · ${riderDistance} m`}</div>}
         {state.phase==='drive'&&rainy&&<button className="tram-wiper" type="button" aria-label={`Wipers: ${wipes[wipe]}. Change setting`} onClick={()=>{wiper.current=((wiper.current+1)%3) as Wipe;setWipe(wiper.current);}}><small>WIPERS</small><strong>{wipes[wipe]}</strong></button>}
@@ -1053,11 +1053,11 @@ function AppGame() {
         {state.phase==='drive'&&doorHeld&&<div className="tram-moment tram-door-moment tram-cash-moment" role="status"><small>LEIDSEPLEIN</small><strong>“Can I pay cash?”</strong><p>No cash on board. Tap your contactless card or phone.</p></div>}
         {state.phase==='drive'&&bell&&<div className="tram-moment tram-bell-moment"><small>BAKFIETS BACKCHAT</small><strong>Ding ding!</strong></div>}
         {pipMoment&&<div className="tram-moment tram-photo-moment">{pipMoment}</div>}
-        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-quiet tram-drive-start" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-main" type="button" onClick={openLiveRoom} aria-controls="tram-speed-picker" aria-expanded={pickerOpen} aria-describedby="tram-sprint-intro">Live room</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 live race · Three stops for 2–4 drivers.</p></div></div>}
+        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-quiet tram-drive-start" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-main" type="button" onClick={openLiveRoom} aria-controls="tram-speed-picker" aria-expanded={pickerOpen} aria-describedby="tram-sprint-intro">Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 multiplayer · Three stops for 2–4 drivers.</p></div></div>}
         {state.phase==='pause'&&<div className="tram-overlay tram-centre"><div><h2>Service paused</h2><div className="tram-pause-actions"><button className="tram-main" type="button" onClick={pause}>Resume driving</button><button className="tram-quiet" type="button" onClick={endRun}>End run</button><button className="tram-quiet" type="button" onClick={()=>reset(false)}>Restart</button></div><p>End run to see your score and stats so far.</p></div></div>}
         {state.phase==='done'&&sprint&&isMultiRace&&<section className="tram-results tram-sprint-results tram-mp-results" aria-labelledby="tram-results-title">
           <div className="tram-results-card tram-mp-results-card">
-            <p className="tram-results-line">LIVE ROOM · THREE-STOP RACE</p>
+            <p className="tram-results-line">MULTIPLAYER · THREE-STOP RACE</p>
             <h2 id="tram-results-title" tabIndex={-1} ref={resultHeading}>{sprintComplete?`${ordinal(myRank)} place!`:sprint.timedOut?'Race closed (3:00 limit)':'Race forfeited'}</h2>
             <p className="tram-results-route">{speedRunPath}</p>
             <div className="tram-results-score"><strong>{elapsed}</strong><span>{sprintComplete?'finish time':'elapsed'}</span></div>
@@ -1086,11 +1086,11 @@ function AppGame() {
             <p className="tram-results-hint">
               {raceStillActive
                 ?`Standings update live · race closes in ${clock(raceLeftSec)}.`
-                :'Race finished. Return to the live room to join the next race.'}
+                :'Race finished. Return to multiplayer to join the next race.'}
             </p>
           </div>
           <div className="tram-pause-actions">
-            <button className="tram-main" type="button" onClick={returnToLiveLobby}>Back to live room</button>
+            <button className="tram-main" type="button" onClick={returnToLiveLobby}>Back to multiplayer</button>
             <button className="tram-quiet" type="button" onClick={()=>{void leaveLiveRoom(true);}}>Leave room</button>
           </div>
         </section>}
@@ -1126,7 +1126,7 @@ function AppGame() {
         </div></div>
         {coaching&&<div className="tram-cue" role="status"><span className="tram-cue-icon" aria-hidden="true">{cueSymbol}</span><div className="tram-cue-copy"><strong>{cue.action}</strong>{cue.detail&&<span>{cue.detail}</span>}</div></div>}
         {pipMoment&&<div className="tram-moment tram-photo-caption" role="status">{pipMoment}</div>}
-        <div className={'tram-notice'+(rider?.blocking||penaltyNotice||hitRecovery||penaltyRemaining>0?' tram-notice-obstacle':'')} data-routine={routineNotice&&!penaltyNotice} role="status"><i className={state.doors?'tram-open':''}/>{state.phase==='ready'?'Start driving to take control.':state.phase==='pause'?'Paused.':state.phase==='done'?(sprint?'See your live race result.':'See your stop scores below.'):notice}</div>
+        <div className={'tram-notice'+(rider?.blocking||penaltyNotice||hitRecovery||penaltyRemaining>0?' tram-notice-obstacle':'')} data-routine={routineNotice&&!penaltyNotice} role="status"><i className={state.doors?'tram-open':''}/>{state.phase==='ready'?'Start driving to take control.':state.phase==='pause'?'Paused.':state.phase==='done'?(sprint?'See your multiplayer result.':'See your stop scores below.'):notice}</div>
         </div>
         <div className="tram-inputs">
         <div className="tram-controls" aria-label="Driving controls">{holdButton('brake','▼','Brake','↓ / S')}<button type="button" className={'tram-pedal tram-coast'+coached('coast')} disabled={controlsLocked} aria-pressed={state.input==='coast'} onClick={()=>input('coast')}><span aria-hidden="true">●</span><strong>Coast</strong><small>N</small></button>{holdButton('power','▲','Power','↑ / W')}<button type="button" className={'tram-pedal tram-doors'+(ableOpen||multiStartReadyToClose?' tram-aligned':'')+(multiStartReadyToClose?' tram-launch-cue':'')+coached('doors')} aria-label={state.doors?'Close doors':'Open doors'} disabled={controlsLocked||(state.doors&&(tapping||doorHeld))} onClick={doors}><span className="tram-door-icon" aria-hidden="true">{state.doors?'›‹':'‹›'}</span><strong>{state.doors?'Close':'Open'}</strong><small>Doors</small></button></div>
@@ -1154,7 +1154,7 @@ function AppGame() {
         onLeaveLiveRoom={()=>{void leaveLiveRoom(true);}}
       />
     </section>}</CabFrame>
-    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Live race route and rules"><div className="tram-route"><div className="tram-subhead"><h2>Live room race</h2><span>PARALLEL-TRACK RACE</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">Three-stop live race across 2–4 drivers. Rival trams run on the left track with live brake and door lights, and horn blasts echo across nearby trams. Pausing is disabled during live races. Overshooting a stop resets you {OVERSHOOT_ROLLBACK_METRES} m back with a +{OVERSHOOT_PENALTY_SECONDS} s penalty. The race closes automatically after 3:00.</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
+    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Multiplayer route and rules"><div className="tram-route"><div className="tram-subhead"><h2>Multiplayer race</h2><span>PARALLEL-TRACK RACE</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">Three-stop multiplayer race across 2–4 drivers. Rival trams run on the left track with live brake and door lights, and horn blasts echo across nearby trams. Pausing is disabled during multiplayer races. Overshooting a stop resets you {OVERSHOOT_ROLLBACK_METRES} m back with a +{OVERSHOOT_PENALTY_SECONDS} s penalty. The race closes automatically after 3:00.</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
       <section className="tram-guide" aria-labelledby="tram-facts-title">
         <div className="tram-subhead"><h2 id="tram-facts-title">Amsterdam tram fun facts</h2></div>
         <p><strong>Leidseplein, 1875.</strong> Amsterdam's first tram was pulled by horses. It ran between Leidseplein and Plantage Kerklaan. The first electric tram followed in 1900.</p>

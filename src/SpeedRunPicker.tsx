@@ -76,7 +76,7 @@ export function SpeedRunPicker({
       }}
     >
       <h2 id="tram-speed-title" tabIndex={-1} ref={heading}>
-        Live room
+        Multiplayer
       </h2>
       <p className="tram-ranked-kicker">{speedRunPath}</p>
 
@@ -88,7 +88,7 @@ export function SpeedRunPicker({
           />
           <span>
             {connectionStatus === 'connecting'
-              ? 'Joining live room…'
+              ? 'Joining multiplayer…'
               : connectionStatus === 'error'
                 ? 'Not connected'
                 : `${players.length} / ${MAX_ROOM_PLAYERS} in room · ${joinedCount} in race`}
@@ -120,7 +120,7 @@ export function SpeedRunPicker({
         </div>
 
         {players.length > 0 && (
-          <ul className="tram-mp-roster" aria-label="Drivers in live room">
+          <ul className="tram-mp-roster" aria-label="Drivers in multiplayer">
             {players.map(player => {
               const racing = isPlayerActivelyRacing(player);
               const joined = player.activity === 'joined';

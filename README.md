@@ -12,7 +12,7 @@ An unofficial Amsterdam tram driving game. Pick a line, drive from the cab throu
 - **2 m stopping challenge** — Line up inside the track band, come to a full stop, wait for passengers to tap out and in, and stay on schedule.
 - **Street encounters** — Ring the horn for cyclists and bakfietsen on the tracks, brake early for Pip the postcard photographer, and watch red signals and 25 km/h zones.
 - **Practice mode** — Open the route **Map** to jump straight to any stop's approach.
-- **Live room race (2–4 drivers)** — Join the shared room, click **Join race**, and once 2+ drivers join a 10-second countdown starts (or launch immediately when all joined drivers click **Start race**). Fixed **+5 s** overshoot penalty and a **3:00** automatic race close along *Jan Pieter Heijestraat → 1e Constantijn Huygensstraat → Leidseplein*.
+- **Multiplayer race (2–4 drivers)** — Join multiplayer, click **Join race**, and once 2+ drivers join a 10-second countdown starts (or launch immediately when all joined drivers click **Start race**). Fixed **+5 s** overshoot penalty and a **3:00** automatic race close along *Jan Pieter Heijestraat → 1e Constantijn Huygensstraat → Leidseplein*.
 - **Accessible modes** — Toggle **Beginner** for live driving cues and **XXL** for larger HUD controls and cues, plus full-screen cab mode and reduced-motion support.
 
 ## Controls

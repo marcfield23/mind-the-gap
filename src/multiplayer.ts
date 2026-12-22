@@ -269,7 +269,7 @@ export class LiveSpeedRunRoom {
 
         const selfIndex = entries.findIndex(p => p.id === this.playerId);
         if (selfIndex >= MAX_ROOM_PLAYERS) {
-          this.callbacks.onStatus('error', `Live room is full (${MAX_ROOM_PLAYERS}/${MAX_ROOM_PLAYERS} drivers). Try again in a moment.`);
+          this.callbacks.onStatus('error', `Multiplayer room is full (${MAX_ROOM_PLAYERS}/${MAX_ROOM_PLAYERS} drivers). Try again in a moment.`);
           void this.leave(false);
           return;
         }
@@ -331,7 +331,7 @@ export class LiveSpeedRunRoom {
           this.callbacks.onStatus('connected');
           await this.trackPresence();
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          this.callbacks.onStatus('error', 'Could not connect to the live room. Check your network and try again.');
+          this.callbacks.onStatus('error', 'Could not connect to multiplayer. Check your network and try again.');
         }
       });
   }
