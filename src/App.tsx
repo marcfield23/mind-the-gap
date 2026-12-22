@@ -8,6 +8,7 @@ import {trackBand, firstBandHint, type BandHint} from './stopBand';
 import {LinePicker} from './LinePicker';
 import {stationAudio} from './stationAudio';
 import {SpeedRunPicker,type PickerView} from './SpeedRunPicker';
+import {Confetti} from './Confetti';
 import {guestBoardingSeconds,stationGuests,type GuestScene} from './stationGuests';
 import {speedLine,speedRunPath,sprintTime} from './speedRun';
 import {GVB,JAN_PIETER,GVB_YEAR_PLAN,lines,lineChoices,limitAt,nextSignal,redAt,type Line,type LineId} from './line';
@@ -1102,7 +1103,8 @@ function AppGame() {
         {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-main" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-quiet tram-drive-start" type="button" onClick={openSpeedRun} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='speedrun'} aria-describedby="tram-sprint-intro">Start speed run</button><button className="tram-quiet tram-drive-start" type="button" onClick={openMultiplayer} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='multiplayer'}>Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 challenge · Three stops against the clock or 2–4 player multiplayer.</p></div></div>}
         {state.phase==='pause'&&<div className="tram-overlay tram-centre"><div><h2>Service paused</h2><div className="tram-pause-actions"><button className="tram-main" type="button" onClick={pause}>Resume driving</button><button className="tram-quiet" type="button" onClick={endRun}>End run</button><button className="tram-quiet" type="button" onClick={()=>reset(false)}>Restart</button></div><p>{sprint?'The clock keeps running while paused.':'End run to see your score and stats so far.'}</p></div></div>}
         {state.phase==='done'&&sprint&&isMultiRace&&<section className="tram-results tram-sprint-results tram-mp-results" aria-labelledby="tram-results-title">
-          <div className="tram-results-card tram-mp-results-card">
+          {sprintComplete&&myRank===1&&<Confetti key={sprint.raceId??'win'} accentColor={selfPlayer?.color||tramColor||'#9bdfcb'}/>}
+          <div className={'tram-results-card tram-mp-results-card'+(sprintComplete&&myRank===1?' tram-mp-winner':'')}>
             <p className="tram-results-line">MULTIPLAYER · THREE-STOP RACE</p>
             <h2 id="tram-results-title" tabIndex={-1} ref={resultHeading}>{sprintComplete?`${ordinal(myRank)} place!`:sprint.timedOut?'Race closed (3:00 limit)':'Race forfeited'}</h2>
             <p className="tram-results-route">{speedRunPath}</p>
