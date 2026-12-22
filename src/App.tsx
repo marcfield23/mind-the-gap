@@ -925,9 +925,6 @@ function AppGame() {
   const multiStartRush=isMultiRace&&state.phase==='drive'&&state.index===1&&state.doors;
   const multiStartReadyToClose=multiStartRush&&!tapping;
   const multiStartReadyToDrive=isMultiRace&&state.phase==='drive'&&state.index===1&&!state.doors&&state.s<2&&state.v<.3;
-  const rushTotal=state.taps.inTotal+state.taps.outTotal;
-  const rushDone=state.taps.inDone+state.taps.outDone;
-  const rushPct=rushTotal?Math.round((rushDone/rushTotal)*100):100;
   const showMarker=state.phase==='drive'&&!state.doors&&!!q;
   const stopBand=trackBand(state,q?.at,stopRange), bandHint=state.bandHint;
   const showBandHint=!!stopBand&&!stopBand.aligned&&!!bandHint&&bandHint.index===state.index&&state.t-bandHint.at<5;
@@ -1088,32 +1085,6 @@ function AppGame() {
             {trackRows.map(r=><div key={r.id} className={'tram-race-lane'+(r.isSelf?' tram-race-lane-self':'')}><b className={'tram-race-dot'+(r.isSelf?' tram-race-self':'')+(r.dnf?' tram-race-dnf':'')} style={{left:`${Math.max(0,Math.min(100,(r.s/sprintLength)*100))}%`,backgroundColor:r.color}} title={`${r.name} · Track ${r.lane+1}`}/></div>)}
           </div>
           <span className="tram-race-gap">{gapBadge}</span>
-        </div>}
-        {multiStartRush&&<div className={'tram-rush-card'+(multiStartReadyToClose?' tram-rush-ready':'')} role="status" aria-live="polite">
-          <div className="tram-rush-head">
-            <small>{multiStartReadyToClose?'ALL ABOARD · YOUR MOVE':'DOORS OPEN · RUSH BOARDING'}</small>
-            <span className="tram-rush-count">{state.taps.inDone} / {state.taps.inTotal} aboard</span>
-          </div>
-          <strong>{multiStartReadyToClose?'Close the doors & drive!':'Passengers rushing into the tram!'}</strong>
-          <div className="tram-rush-lane" aria-hidden="true">
-            <div className="tram-rush-runners">
-              {Array.from({length:state.taps.inTotal},(_,idx)=>{
-                const boarded=idx<state.taps.inDone;
-                const active=!multiStartReadyToClose&&idx===state.taps.inDone;
-                return <span key={idx} className={'tram-rush-runner'+(boarded?' tram-rush-in':active?' tram-rush-active':'')}>
-                  <svg viewBox="0 0 18 22" width="16" height="20" fill="currentColor" aria-hidden="true">
-                    <circle cx="11.5" cy="3.4" r="2.2"/>
-                    <path d="M9.6 6.4 6.6 10.6l2.4 2.1-2.8 6.4 2.1.9 3.1-5.9 1.6 1.5.5 4.4 2.2-.2-.6-5.5-2.6-2.5 1.3-2.5 2.4 1.6 1.2-1.8-3.8-2.6a1.9 1.9 0 0 0-2.6.5L7.4 8.3 4.3 7.6 3.8 9.6l4.1.9z"/>
-                  </svg>
-                </span>;
-              })}
-            </div>
-            <span className={'tram-rush-door-gate'+(multiStartReadyToClose?' tram-rush-gate-ready':'')}>
-              {multiStartReadyToClose?'›‹':'‹›'}
-            </span>
-          </div>
-          <div className="tram-rush-bar" aria-hidden="true"><i style={{width:`${rushPct}%`}}/></div>
-          <p className="tram-rush-sub">{multiStartReadyToClose?`Press Space or tap Close Doors, then hold Power to ${q?.name??'the next stop'}.`:'Wait for the crowd to tap in — then close your doors to launch!'}</p>
         </div>}
         {showBandHint&&<div className="tram-band-hint" role="status">Stop inside the band to open doors.</div>}
         {showBandGauge&&<div className="tram-band-gauge" data-aligned={ableOpen} data-penalty={penaltyRemaining>0||undefined}>

@@ -416,32 +416,10 @@ html,body,#root{margin:0;min-height:100%}body{background:var(--ds-page)}
 .tram-xxl .tram-race-lane{height:9px}
 .tram-xxl .tram-race-gap{font-size:12px}
 
-.tram-rush-card{position:absolute;z-index:2;left:12px;bottom:14px;width:min(304px,calc(100% - 24px));padding:9px 11px;border-radius:9px;border:1.5px solid #e6be7a;background:#13252ef2;color:#f5f8f6;box-shadow:0 10px 26px #09141b88;pointer-events:none;display:grid;gap:6px}
-.tram-rush-card.tram-rush-ready{border-color:var(--tram-mint);background:#143033f5;box-shadow:0 0 0 2px #9bdfcb44,0 10px 26px #09141b88}
-.tram-rush-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.tram-rush-head small{font-size:9px;font-weight:800;letter-spacing:.11em;color:var(--tram-gold)}
-.tram-rush-card.tram-rush-ready .tram-rush-head small{color:var(--tram-mint)}
-.tram-rush-count{font-size:11px;font-weight:750;color:#d6e9e6;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tram-rush-card>strong{font-size:15px;line-height:1.12;color:#fff}
-.tram-rush-lane{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 7px;border-radius:6px;background:#1a313b;border:1px solid #3c5964}
-.tram-rush-runners{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.tram-rush-runner{display:grid;place-items:center;width:24px;height:24px;border-radius:5px;color:#d9d0bd;background:#233d47;opacity:.75;transition:transform 140ms ease,color 140ms ease,background-color 140ms ease}
-.tram-rush-runner.tram-rush-active{color:#15252e;background:#f0b971;opacity:1;animation:tram-runner-dash 380ms ease-in-out infinite alternate}
-.tram-rush-runner.tram-rush-in{color:#132b29;background:var(--tram-mint);opacity:1}
-.tram-rush-door-gate{display:grid;place-items:center;min-width:28px;height:26px;padding:0 4px;border-radius:5px;border:1.5px solid #e6be7a;background:#2e342b;color:#f5d08a;font-size:16px;font-weight:800;line-height:1}
-.tram-rush-door-gate.tram-rush-gate-ready{border-color:var(--tram-mint);background:#235249;color:#b7f9df}
-.tram-rush-bar{height:5px;border-radius:999px;background:#28414c;overflow:hidden}
-.tram-rush-bar i{display:block;height:100%;background:linear-gradient(90deg,#f0b971,#9bdfcb);border-radius:inherit;transition:width 140ms ease-out}
-.tram-rush-card.tram-rush-ready .tram-rush-bar i{background:var(--tram-mint)}
-.tram-rush-sub{margin:0;font-size:11px;line-height:1.25;color:#cfe2e1}
 .tram-game .tram-pedal.tram-launch-cue:not(:disabled){border-color:#b5f8df;box-shadow:0 0 0 2px #9bdfcb88;animation:tram-launch-pulse 900ms ease-in-out infinite}
-.tram-xxl .tram-rush-card{width:min(360px,calc(100% - 20px));padding:10px 12px}
-.tram-xxl .tram-rush-card>strong{font-size:19px}
-.tram-xxl .tram-rush-sub,.tram-xxl .tram-rush-count{font-size:14px}
-@keyframes tram-runner-dash{from{transform:translateX(-2px) translateY(0)}to{transform:translateX(3px) translateY(-2px)}}
 @keyframes tram-launch-pulse{0%,100%{box-shadow:0 0 0 2px #9bdfcb66}50%{box-shadow:0 0 0 4px #f0b971bb}}
 @media(prefers-reduced-motion:reduce){
-  .tram-rush-runner.tram-rush-active,.tram-game .tram-pedal.tram-launch-cue:not(:disabled){animation:none}
+  .tram-game .tram-pedal.tram-launch-cue:not(:disabled){animation:none}
 }
 
 .tram-mp-results-card{width:min(100%,470px)}
