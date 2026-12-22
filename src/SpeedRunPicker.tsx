@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {speedRunPath} from './speedRun';
+import {speedRunPath, sprintTime} from './speedRun';
 import {
   MAX_ROOM_PLAYERS,
   MIN_RACE_PLAYERS,
@@ -8,8 +8,12 @@ import {
   type RoomPlayer,
 } from './multiplayer';
 
+export type PickerView = 'speedrun' | 'multiplayer';
+
 export type SpeedRunPickerProps = {
   open: boolean;
+  view: PickerView;
+  bestSprint: number | null;
   driverName: string;
   onDriverNameChange: (name: string) => void;
   connectionStatus: ConnectionStatus;
@@ -17,6 +21,8 @@ export type SpeedRunPickerProps = {
   players: RoomPlayer[];
   raceRemainingSec: number;
   lobbyCountdownSec: number;
+  onStartSolo: () => void;
+  onCancelSolo: () => void;
   onRetryLiveRoom: () => void;
   onJoinRace: () => void;
   onLeaveRace: () => void;
@@ -31,6 +37,8 @@ const formatClock = (seconds: number) => {
 
 export function SpeedRunPicker({
   open,
+  view,
+  bestSprint,
   driverName,
   onDriverNameChange,
   connectionStatus,
@@ -38,6 +46,8 @@ export function SpeedRunPicker({
   players,
   raceRemainingSec,
   lobbyCountdownSec,
+  onStartSolo,
+  onCancelSolo,
   onRetryLiveRoom,
   onJoinRace,
   onLeaveRace,
@@ -50,7 +60,43 @@ export function SpeedRunPicker({
     if (!open) return;
     heading.current?.focus({preventScroll: true});
     heading.current?.scrollIntoView({block: 'nearest'});
-  }, [open]);
+  }, [open, view]);
+
+  if (view === 'speedrun') {
+    return (
+      <section
+        hidden={!open}
+        id="tram-speed-picker"
+        className="tram-ranked-picker"
+        aria-labelledby="tram-speed-title"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancelSolo();
+          }
+        }}
+      >
+        <h2 id="tram-speed-title" tabIndex={-1} ref={heading}>
+          Three-stop speed run
+        </h2>
+        <p className="tram-ranked-kicker">{speedRunPath}</p>
+        <p>
+          {bestSprint != null
+            ? `Personal best: ${sprintTime(bestSprint)}. Saved in this browser.`
+            : 'Your best time is saved in this browser.'}
+        </p>
+        <div className="tram-ranked-actions">
+          <button className="tram-main" type="button" onClick={onStartSolo}>
+            Play unranked
+          </button>
+        </div>
+        <button className="tram-ranked-cancel" type="button" onClick={onCancelSolo}>
+          Cancel
+        </button>
+      </section>
+    );
+  }
 
   const self = players.find(p => p.isSelf);
   const selfJoined = self?.activity === 'joined';

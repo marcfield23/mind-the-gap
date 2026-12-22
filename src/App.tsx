@@ -7,7 +7,7 @@ import {StopMarkerCue} from './StopMarkerCue';
 import {trackBand, firstBandHint, type BandHint} from './stopBand';
 import {LinePicker} from './LinePicker';
 import {stationAudio} from './stationAudio';
-import {SpeedRunPicker} from './SpeedRunPicker';
+import {SpeedRunPicker,type PickerView} from './SpeedRunPicker';
 import {guestBoardingSeconds,stationGuests,type GuestScene} from './stationGuests';
 import {speedLine,speedRunPath,sprintTime} from './speedRun';
 import {GVB,JAN_PIETER,GVB_YEAR_PLAN,lines,lineChoices,limitAt,nextSignal,redAt,type Line,type LineId} from './line';
@@ -30,8 +30,20 @@ import {
   type RoomPlayer,
 } from './multiplayer';
 
+const BEST_SPRINT_KEY='mind-the-gap:best-sprint';
 const FIXED_SPRINT_DT=1/60;
 const OVERSHOOT_ROLLBACK_METRES=24;
+const loadBestSprint=():number|null=>{
+  try{
+    const raw=window.localStorage.getItem(BEST_SPRINT_KEY);
+    if(raw===null)return null;
+    const parsed=Number(raw);
+    return Number.isFinite(parsed)&&parsed>0?parsed:null;
+  }catch{return null;}
+};
+const saveBestSprint=(seconds:number)=>{
+  try{window.localStorage.setItem(BEST_SPRINT_KEY,String(seconds));}catch{/* Ignore storage restrictions in private mode. */}
+};
 const ordinal=(rank:number)=>rank===1?'1st':rank===2?'2nd':rank===3?'3rd':`${rank}th`;
 const avgAccuracy=(errors?:number[])=>errors&&errors.length?errors.reduce((sum,val)=>sum+val,0)/errors.length:null;
 const getJoinedSorted=(list:RoomPlayer[])=>
@@ -46,10 +58,11 @@ type Row={stop:string;points:number;detail:string;boarded?:number;alighted?:numb
 type Sprint={
   startedAt:number;
   finishedAt:number|null;
-  raceEndsAt:number;
+  missed:string|null;
+  raceId?:string;
+  raceEndsAt?:number;
   timedOut?:boolean;
-  raceId:string;
-  participants:string[];
+  participants?:string[];
   penaltyUntil?:number;
   overshoots:number;
   stopErrors:number[];
@@ -164,10 +177,13 @@ function advance(g:Game, dt:number) {
   const crossing=nextSignal(line,last);
   if(crossing!==undefined&&g.s>=crossing&&redAt(g.t,crossing)) {g.redPenalty+=30;g.flash='Red signal passed. −30 points.';g.until=g.t+4;}
   if(g.sprint&&q&&g.s>q.at+stopRange){
-    g.s=Math.max(0,q.at-OVERSHOOT_ROLLBACK_METRES);g.v=0;g.input='coast';
-    g.sprint={...g.sprint,overshoots:g.sprint.overshoots+1,penaltyUntil:g.t+OVERSHOOT_PENALTY_SECONDS};
-    g.flash=`Overshot ${q.name}! Reset ${OVERSHOOT_ROLLBACK_METRES} m back (+${OVERSHOOT_PENALTY_SECONDS} s penalty).`;g.until=g.t+5;
-    return;
+    if(g.sprint.raceId){
+      g.s=Math.max(0,q.at-OVERSHOOT_ROLLBACK_METRES);g.v=0;g.input='coast';
+      g.sprint={...g.sprint,overshoots:g.sprint.overshoots+1,penaltyUntil:g.t+OVERSHOOT_PENALTY_SECONDS};
+      g.flash=`Overshot ${q.name}! Reset ${OVERSHOOT_ROLLBACK_METRES} m back (+${OVERSHOOT_PENALTY_SECONDS} s penalty).`;g.until=g.t+5;
+      return;
+    }
+    g.sprint={...g.sprint,missed:q.name,finishedAt:performance.now()};g.phase='done';g.input='coast';g.v=0;return;
   }
   if(q&&g.s>q.at+skipRange){g.rows.push({stop:q.name,points:-missedStopPoints,detail:'Missed platform'});g.index++;g.retries=0;g.flash=`Missed ${q.name}. −${missedStopPoints} points.`;g.until=g.t+4;}
   if(g.index>=stops.length){g.phase='done';g.input='coast';g.v=0;}
@@ -211,6 +227,7 @@ function AppGame() {
   const model=useRef<Game>(make()), scene=useRef<HTMLCanvasElement>(null), surface=useRef<HTMLElement>(null), driveButton=useRef<HTMLButtonElement>(null);
   const [state,setState]=useState({...model.current});
   const [pickerOpen,setPickerOpen]=useState(false);
+  const [pickerView,setPickerView]=useState<PickerView>('speedrun');
   const pickerOpener=useRef<HTMLButtonElement|null>(null);
   const playerIdRef=useRef<string>(getSessionPlayerId());
   const [driverName,setDriverName]=useState<string>(()=>loadDriverName()||`Driver ${playerIdRef.current.slice(0,2).toUpperCase()}`);
@@ -234,11 +251,18 @@ function AppGame() {
   const raceLaunchSentRef=useRef(false);
   const activeRaceWindowRef=useRef<{raceId:string;endsAtEpochMs:number}|null>(null);
 
-  const openLiveRoom=(event:React.MouseEvent<HTMLButtonElement>)=>{
+  const openSpeedRun=(event:React.MouseEvent<HTMLButtonElement>)=>{
     pickerOpener.current=event.currentTarget;
+    setPickerView('speedrun');
     setPickerOpen(true);
   };
-  const normalUnlimited=useRef(false);
+  const openMultiplayer=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    pickerOpener.current=event.currentTarget;
+    setPickerView('multiplayer');
+    setPickerOpen(true);
+  };
+  const bestSprint=useRef<number|null|undefined>(undefined), normalUnlimited=useRef(false);
+  if(bestSprint.current===undefined)bestSprint.current=loadBestSprint();
   const resultHeading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(state.phase==='done')resultHeading.current?.focus({preventScroll:true});},[state.phase]);
   const [sound,setSound]=useState(true),[assist,setAssist]=useState(false),[xxl,setXXL]=useState(false),[wipe,setWipe]=useState<Wipe>(0);
@@ -333,12 +357,13 @@ function AppGame() {
       overshoots:sp.overshoots,
     },force);
   };
-  const reset=(start:boolean,lineId=model.current.lineId)=>{
+  const reset=(start:boolean,lineId=model.current.lineId,sprint=false)=>{
     stopAnnouncement();const old=model.current;
     if(!old.sprint)normalUnlimited.current=old.unlimited;
     sprintAccumRef.current=0;
-    const g=make(lineId);model.current=g;g.unlimited=normalUnlimited.current;
+    const g=make(lineId);model.current=g;g.unlimited=!sprint&&normalUnlimited.current;
     if(start){
+      if(sprint){g.sprint={startedAt:performance.now(),finishedAt:null,missed:null,overshoots:0,stopErrors:[]};g.onboard=2;g.taps=tapPlan(6,2,0);if(speedLine.stops[0].name===JAN_PIETER)g.guestDoors={stop:JAN_PIETER,at:g.t};}
       activateAudio();g.phase='drive';try{surface.current?.focus({preventScroll:true});}catch{}
     }
     sync();
@@ -357,6 +382,7 @@ function AppGame() {
     g.sprint={
       startedAt:now,
       finishedAt:null,
+      missed:null,
       raceEndsAt:now+ev.maxDurationMs,
       raceId:ev.raceId,
       participants:ev.participants,
@@ -473,10 +499,10 @@ function AppGame() {
     room.connect();
   };
   useEffect(()=>{
-    if(pickerOpen&&!roomRef.current){
+    if(pickerOpen&&pickerView==='multiplayer'&&!roomRef.current){
       joinLiveRoom();
     }
-  },[pickerOpen]);
+  },[pickerOpen,pickerView]);
   useEffect(()=>()=>{
     if(nameSyncTimer.current!==null)window.clearTimeout(nameSyncTimer.current);
     if(roomRef.current){void roomRef.current.leave(false);roomRef.current=null;}
@@ -608,8 +634,14 @@ function AppGame() {
   const returnToLiveLobby=()=>{
     reset(false);
     void roomRef.current?.finishRace();
+    setPickerView('multiplayer');
     setPickerOpen(true);
   };
+  const closeSoloPicker=()=>{
+    const opener=pickerOpener.current;pickerOpener.current=null;setPickerOpen(false);
+    requestAnimationFrame(()=>{opener?.focus({preventScroll:true});opener?.scrollIntoView({block:'nearest',behavior:'instant'});});
+  };
+  const startSprint=()=>{pickerOpener.current=null;setPickerOpen(false);reset(true,model.current.lineId,true);};
   const forfeitMultiRace=()=>{
     const g=model.current;
     if(!g.sprint?.raceId||g.phase!=='drive')return;
@@ -652,13 +684,13 @@ function AppGame() {
   };
   const pause=()=>{
     const g=model.current;
-    if(g.sprint?.raceId)return; // Live multiplayer races cannot be paused.
+    if(g.sprint?.raceId)return; // Multiplayer races cannot be paused.
     if(g.phase==='drive'){g.phase='pause';g.input='coast';}else if(g.phase==='pause'){activateAudio();g.phase='drive';surface.current?.focus({preventScroll:true});}
     sync();
   };
   const endRun=()=>{
     const g=model.current;if(g.phase!=='pause')return;
-    g.endedEarly=true;g.phase='done';g.input='coast';g.v=0;
+    g.endedEarly=true;if(g.sprint)g.sprint={...g.sprint,finishedAt:performance.now()};g.phase='done';g.input='coast';g.v=0;
     stopAnnouncement();sync();
   };
   const doors=()=>{
@@ -670,8 +702,10 @@ function AppGame() {
       chime('door');g.doors=false;g.input='coast';g.until=0;
       if(g.sprint){
         if(g.index===stops.length){
-          const finishedAt=Math.min(performance.now(),g.sprint.raceEndsAt);
+          const finishedAt=g.sprint.raceEndsAt!=null?Math.min(performance.now(),g.sprint.raceEndsAt):performance.now();
+          const seconds=(finishedAt-g.sprint.startedAt)/1000;
           g.sprint={...g.sprint,finishedAt};
+          if(!g.sprint.raceId&&(bestSprint.current==null||seconds<bestSprint.current)){bestSprint.current=seconds;saveBestSprint(seconds);}
           g.phase='done';g.v=0;
         }
         publishTelemetry(g,true);
@@ -770,7 +804,7 @@ function AppGame() {
     const ro=new ResizeObserver(size);ro.observe(el);size();
     const tick=(n:number)=>{
       const m=model.current;const dt=prev?Math.min(.05,(n-prev)/1000):0;prev=n;
-      if(m.phase==='drive'&&m.sprint&&n>=m.sprint.raceEndsAt){
+      if(m.phase==='drive'&&m.sprint?.raceEndsAt!=null&&n>=m.sprint.raceEndsAt){
         m.sprint={...m.sprint,finishedAt:m.sprint.raceEndsAt,timedOut:true};
         m.phase='done';
         m.input='coast';
@@ -782,7 +816,7 @@ function AppGame() {
       if(!mapOpen.current&&m.phase==='drive'&&dt>0){
         const before=m.v,lastTap=m.taps.lastAt, priorWarning=m.rider?.warned, prevOvershoots=m.sprint?.overshoots??0, prevPhase=m.phase;
         if(m.sprint){
-          // Fixed 60 Hz timestep for fair, deterministic live races across display refresh rates.
+          // Fixed 60 Hz timestep for fair, deterministic speed runs across display refresh rates.
           sprintAccumRef.current=Math.min(.15,sprintAccumRef.current+dt);
           while(sprintAccumRef.current>=FIXED_SPRINT_DT&&m.phase==='drive'){
             step(m,FIXED_SPRINT_DT);
@@ -833,10 +867,11 @@ function AppGame() {
   const isMultiRace=Boolean(sprint?.raceId);
   const nowMs=performance.now();
   const penaltyRemaining=sprint?.penaltyUntil&&state.t<sprint.penaltyUntil?Math.max(0,sprint.penaltyUntil-state.t):0;
-  const raceClosedByClock=Boolean(sprint&&nowMs>=sprint.raceEndsAt);
-  const raceLeftSec=sprint?Math.max(0,Math.ceil((sprint.raceEndsAt-nowMs)/1000)):0;
-  const sprintComplete=!!sprint&&state.phase==='done'&&!state.endedEarly&&!sprint.timedOut&&sprintServed===stops.length;
-  const elapsed=sprint?sprintTime(Math.max(0,((sprint.finishedAt??Math.min(nowMs,sprint.raceEndsAt))-sprint.startedAt)/1000)):null;
+  const raceClosedByClock=Boolean(sprint?.raceEndsAt!=null&&nowMs>=sprint.raceEndsAt);
+  const raceLeftSec=sprint?.raceEndsAt!=null?Math.max(0,Math.ceil((sprint.raceEndsAt-nowMs)/1000)):0;
+  const sprintComplete=!!sprint&&state.phase==='done'&&!state.endedEarly&&!sprint.missed&&!sprint.timedOut&&sprintServed===stops.length;
+  const sprintEndNow=sprint?.raceEndsAt!=null?Math.min(nowMs,sprint.raceEndsAt):nowMs;
+  const elapsed=sprint?sprintTime(Math.max(0,((sprint.finishedAt??sprintEndNow)-sprint.startedAt)/1000)):null;
   const practice=state.practiceFrom!==null, firstScored=Math.max(1,state.practiceFrom??1);
   const available=stops.length-firstScored, maxScore=available*100;
   const maxCoffee=line.riders.some(rider=>rider.kind==='photo'&&rider.at>=practiceStart(line,state.practiceFrom??0))?coffeePoints:0;
@@ -915,14 +950,14 @@ function AppGame() {
       onPointerDown={e=>{if(e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);input(value);}} onPointerUp={()=>input('coast')} onPointerCancel={()=>input('coast')} onLostPointerCapture={()=>{if(model.current.input===value)input('coast');}}
       onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();input(value);}}} onKeyUp={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();input('coast');}}} onBlur={()=>{if(model.current.input===value)input('coast');}}
     ><span aria-hidden="true">{icon}</span><strong>{title}</strong><small>{key}</small></button>;
-  const speedContents=<><span className="tram-speed-readout"><strong>{Math.round(speed).toString().padStart(2,'0')}</strong><span>km/h</span></span><small>{isMultiRace?`CLOSES ${clock(raceLeftSec)}`:state.unlimited?'NO LIMIT':<><i>{limit}</i> LIMIT</>}</small></>;
+  const speedContents=<><span className="tram-speed-readout"><strong>{Math.round(speed).toString().padStart(2,'0')}</strong><span>km/h</span></span><small>{isMultiRace?`CLOSES ${clock(raceLeftSec)}`:sprint?'UNRANKED RUN':state.unlimited?'NO LIMIT':<><i>{limit}</i> LIMIT</>}</small></>;
   const speedClass='tram-speed'+(overLimit?' tram-over':'')+(state.unlimited?' tram-no-limit':'');
 
   type StandingEntry={id:string;name:string;color:string;isSelf:boolean;s:number;served:number;doors:boolean;finished:boolean;finishTime:number|null;dnf:string|null;avgError:number|null;overshoots:number};
   const sprintLength=speedLine.stops[speedLine.stops.length-1].at||1;
   const selfPlayer=players.find(p=>p.isSelf);
   const standings:StandingEntry[]=isMultiRace&&sprint?.raceId?(()=>{
-    const participantSet=new Set(sprint.participants);
+    const participantSet=new Set(sprint.participants??[]);
     const selfFinish=sprintComplete&&sprint.finishedAt!=null?Math.max(0,(sprint.finishedAt-sprint.startedAt)/1000):null;
     const selfEntry:StandingEntry={
       id:playerIdRef.current,
@@ -1053,8 +1088,8 @@ function AppGame() {
         {state.phase==='drive'&&doorHeld&&<div className="tram-moment tram-door-moment tram-cash-moment" role="status"><small>LEIDSEPLEIN</small><strong>“Can I pay cash?”</strong><p>No cash on board. Tap your contactless card or phone.</p></div>}
         {state.phase==='drive'&&bell&&<div className="tram-moment tram-bell-moment"><small>BAKFIETS BACKCHAT</small><strong>Ding ding!</strong></div>}
         {pipMoment&&<div className="tram-moment tram-photo-moment">{pipMoment}</div>}
-        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-quiet tram-drive-start" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-main" type="button" onClick={openLiveRoom} aria-controls="tram-speed-picker" aria-expanded={pickerOpen} aria-describedby="tram-sprint-intro">Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 multiplayer · Three stops for 2–4 drivers.</p></div></div>}
-        {state.phase==='pause'&&<div className="tram-overlay tram-centre"><div><h2>Service paused</h2><div className="tram-pause-actions"><button className="tram-main" type="button" onClick={pause}>Resume driving</button><button className="tram-quiet" type="button" onClick={endRun}>End run</button><button className="tram-quiet" type="button" onClick={()=>reset(false)}>Restart</button></div><p>End run to see your score and stats so far.</p></div></div>}
+        {state.phase==='ready'&&<div className="tram-overlay tram-start"><div className="tram-start-inner"><p className="tram-kicker tram-route-kicker">{stops[0].name} → {line.terminal}</p><h2>Mind the Gap</h2><p className="tram-start-goal">Stop within {stopRange}m of the station marker</p><div className="tram-settings"><LinePicker selected={state.lineId} onSelect={id=>reset(false,id)}/><div className="tram-start-actions"><button className="tram-quiet tram-drive-start" ref={driveButton} type="button" onClick={()=>reset(true)}>Start driving <span aria-hidden="true">↗</span></button><button className="tram-main" type="button" onClick={openSpeedRun} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='speedrun'} aria-describedby="tram-sprint-intro">Start speed run</button><button className="tram-quiet tram-drive-start" type="button" onClick={openMultiplayer} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='multiplayer'}>Multiplayer</button></div></div><p id="tram-sprint-intro" className="tram-sprint-intro">Line 1 challenge · Three stops against the clock or 2–4 player multiplayer.</p></div></div>}
+        {state.phase==='pause'&&<div className="tram-overlay tram-centre"><div><h2>Service paused</h2><div className="tram-pause-actions"><button className="tram-main" type="button" onClick={pause}>Resume driving</button><button className="tram-quiet" type="button" onClick={endRun}>End run</button><button className="tram-quiet" type="button" onClick={()=>reset(false)}>Restart</button></div><p>{sprint?'The clock keeps running while paused.':'End run to see your score and stats so far.'}</p></div></div>}
         {state.phase==='done'&&sprint&&isMultiRace&&<section className="tram-results tram-sprint-results tram-mp-results" aria-labelledby="tram-results-title">
           <div className="tram-results-card tram-mp-results-card">
             <p className="tram-results-line">MULTIPLAYER · THREE-STOP RACE</p>
@@ -1094,6 +1129,20 @@ function AppGame() {
             <button className="tram-quiet" type="button" onClick={()=>{void leaveLiveRoom(true);}}>Leave room</button>
           </div>
         </section>}
+        {state.phase==='done'&&sprint&&!isMultiRace&&<section className="tram-results tram-sprint-results" aria-labelledby="tram-results-title">
+          <div className="tram-results-card">
+            <p className="tram-results-line">{GAME_TITLE} · SPEED RUN</p>
+            <h2 id="tram-results-title" tabIndex={-1} ref={resultHeading}>{sprintComplete?'Speed run complete':'Speed run unfinished'}</h2>
+            <p className="tram-results-route">{speedRunPath}</p>
+            <div className="tram-results-score"><strong>{elapsed}</strong><span>{sprintComplete?'finish time':'elapsed'}</span></div>
+            <dl className="tram-results-stats">{[
+              ['Stops served',`${sprintServed} / ${stops.length}`],['Personal best',bestSprint.current==null?'None yet':sprintTime(bestSprint.current)],
+              ['Tapped in',state.boarded],['Tapped out',state.alighted],
+            ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            <p className="tram-results-hint">{sprint.missed?`Missed ${sprint.missed}. Restart from ${stops[0].name}.`:sprintComplete?'Unranked run. Your best time is saved in this browser.':'Only completed runs count toward your personal best.'}</p>
+          </div>
+          <div className="tram-pause-actions"><button className="tram-main" type="button" onClick={openSpeedRun} aria-controls="tram-speed-picker" aria-expanded={pickerOpen&&pickerView==='speedrun'}>{sprint.missed?'Restart speed run':'Run again'} <span aria-hidden="true">↻</span></button><button className="tram-quiet" type="button" onClick={returnToModes}>Back to start</button></div>
+        </section>}
         {state.phase==='done'&&!sprint&&<section className="tram-results" aria-labelledby="tram-results-title">
           <div className="tram-results-card">
             <p className="tram-results-line">{GAME_TITLE} · LINE {activeLine}</p>
@@ -1120,13 +1169,13 @@ function AppGame() {
           <div className="tram-next"><small>{sprint?`STOP ${Math.min(stops.length, boarding?state.index:state.index+1)} / ${stops.length}`:state.phase==='done'?'SERVICE ENDED':state.phase==='ready'?'DEPART FROM':practice?(boarding?'PRACTICE · AT PLATFORM':'PRACTICE · APPROACH'):boarding?'AT PLATFORM':`STOP ${state.index} / ${total}`} {!sprint&&<span>· {clock(state.t)}{q&&!state.doors?` / ${clock(q.due)}`:''}</span>}</small><strong>{state.phase==='ready'?stops[0].name:boarding?stops[state.index-1].name:q?.name??line.terminal}</strong>{showMarker?<StopMarkerCue distance={d} stopped={state.v===0} aligned={ableOpen} windowM={stopRange} braking={braking}/>:<span>{state.phase==='ready'?`Next: ${q?.name}`:boarding?(q?`Next: ${q.name}`:sprint?'Close doors after all taps to finish':'End of the line'):state.phase==='pause'?'Service paused':`${line.terminal} terminus`}</span>}</div>
           <button type="button" className={'tram-bell'+(rider?.blocking&&!rider.clearing&&rider.kind!=='photo'?' tram-horn-alert':'')+coached('horn')} onPointerUp={touchHorn} onClick={e=>{const last=hornTouch.current,tap=e.nativeEvent as PointerEvent;if(!last||tap.pointerId!==last.id||e.timeStamp-last.at>500)horn();}} aria-label="Sound horn" title="Sound horn (H)" disabled={state.phase!=='drive'}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 9h4l7-5v16l-7-5H3zM17 9a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg><small>Horn</small></button>
         </div>
-        <div className="tram-coach-row"><div className="tram-live-score">{sprint?<><small>{`POS ${ordinal(myRank)}`}</small><strong className="tram-sprint-clock">{elapsed}</strong></>:<><small>SCORE</small><strong>{score+state.coffee} <span>pts</span></strong></>}</div><div className="tram-mode-toggles" role="group" aria-label="Driving modes">
+        <div className="tram-coach-row"><div className="tram-live-score">{sprint?<><small>{isMultiRace?`POS ${ordinal(myRank)}`:'TIME'}</small><strong className="tram-sprint-clock">{elapsed}</strong></>:<><small>SCORE</small><strong>{score+state.coffee} <span>pts</span></strong></>}</div><div className="tram-mode-toggles" role="group" aria-label="Driving modes">
           <button type="button" className="tram-coach-toggle" aria-label="Beginner" aria-pressed={assist} onClick={toggleBeginner}><span>Beginner</span><strong aria-hidden="true">{assist?'ON':'OFF'}</strong></button>
           <button type="button" className="tram-coach-toggle" aria-label="XXL mode" aria-pressed={xxl} onClick={()=>{largeCues.current=!largeCues.current;setXXL(largeCues.current);}}><span>XXL</span><strong aria-hidden="true">{xxl?'ON':'OFF'}</strong></button>
         </div></div>
         {coaching&&<div className="tram-cue" role="status"><span className="tram-cue-icon" aria-hidden="true">{cueSymbol}</span><div className="tram-cue-copy"><strong>{cue.action}</strong>{cue.detail&&<span>{cue.detail}</span>}</div></div>}
         {pipMoment&&<div className="tram-moment tram-photo-caption" role="status">{pipMoment}</div>}
-        <div className={'tram-notice'+(rider?.blocking||penaltyNotice||hitRecovery||penaltyRemaining>0?' tram-notice-obstacle':'')} data-routine={routineNotice&&!penaltyNotice} role="status"><i className={state.doors?'tram-open':''}/>{state.phase==='ready'?'Start driving to take control.':state.phase==='pause'?'Paused.':state.phase==='done'?(sprint?'See your multiplayer result.':'See your stop scores below.'):notice}</div>
+        <div className={'tram-notice'+(rider?.blocking||penaltyNotice||hitRecovery||penaltyRemaining>0?' tram-notice-obstacle':'')} data-routine={routineNotice&&!penaltyNotice} role="status"><i className={state.doors?'tram-open':''}/>{state.phase==='ready'?'Start driving to take control.':state.phase==='pause'?'Paused.':state.phase==='done'?(isMultiRace?'See your multiplayer result.':sprint?'See your speed run result.':'See your stop scores below.'):notice}</div>
         </div>
         <div className="tram-inputs">
         <div className="tram-controls" aria-label="Driving controls">{holdButton('brake','▼','Brake','↓ / S')}<button type="button" className={'tram-pedal tram-coast'+coached('coast')} disabled={controlsLocked} aria-pressed={state.input==='coast'} onClick={()=>input('coast')}><span aria-hidden="true">●</span><strong>Coast</strong><small>N</small></button>{holdButton('power','▲','Power','↑ / W')}<button type="button" className={'tram-pedal tram-doors'+(ableOpen||multiStartReadyToClose?' tram-aligned':'')+(multiStartReadyToClose?' tram-launch-cue':'')+coached('doors')} aria-label={state.doors?'Close doors':'Open doors'} disabled={controlsLocked||(state.doors&&(tapping||doorHeld))} onClick={doors}><span className="tram-door-icon" aria-hidden="true">{state.doors?'›‹':'‹›'}</span><strong>{state.doors?'Close':'Open'}</strong><small>Doors</small></button></div>
@@ -1140,6 +1189,8 @@ function AppGame() {
       </div>
       <SpeedRunPicker
         open={pickerOpen}
+        view={pickerView}
+        bestSprint={bestSprint.current??null}
         driverName={driverName}
         onDriverNameChange={handleDriverNameChange}
         connectionStatus={connectionStatus}
@@ -1147,6 +1198,8 @@ function AppGame() {
         players={players}
         raceRemainingSec={raceRemainingSec}
         lobbyCountdownSec={lobbyCountdownSec}
+        onStartSolo={startSprint}
+        onCancelSolo={closeSoloPicker}
         onRetryLiveRoom={joinLiveRoom}
         onJoinRace={joinRace}
         onLeaveRace={leaveRace}
@@ -1154,7 +1207,7 @@ function AppGame() {
         onLeaveLiveRoom={()=>{void leaveLiveRoom(true);}}
       />
     </section>}</CabFrame>
-    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Multiplayer route and rules"><div className="tram-route"><div className="tram-subhead"><h2>Multiplayer race</h2><span>PARALLEL-TRACK RACE</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">Three-stop multiplayer race across 2–4 drivers. Rival trams run on the left track with live brake and door lights, and horn blasts echo across nearby trams. Pausing is disabled during multiplayer races. Overshooting a stop resets you {OVERSHOOT_ROLLBACK_METRES} m back with a +{OVERSHOOT_PENALTY_SECONDS} s penalty. The race closes automatically after 3:00.</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
+    {sprint?<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label={isMultiRace?'Multiplayer route and rules':'Speed run route and rules'}><div className="tram-route"><div className="tram-subhead"><h2>{isMultiRace?'Multiplayer race':'Three-stop speed run'}</h2><span>{isMultiRace?'PARALLEL-TRACK RACE':'STOPPING CHALLENGE'}</span></div><ol className="tram-sprint-stops">{stops.map((stop,i)=><li key={stop.name} aria-current={i===sprintServed&&state.phase!=='done'?'step':undefined}><span>{i<sprintServed?'✓':i+1}</span>{stop.name}</li>)}</ol><p className="tram-route-note">{isMultiRace?`Three-stop multiplayer race across 2–4 drivers. Rival trams run on the left track with live brake and door lights, and horn blasts echo across nearby trams. Pausing is disabled during multiplayer races. Overshooting a stop resets you ${OVERSHOOT_ROLLBACK_METRES} m back with a +${OVERSHOOT_PENALTY_SECONDS} s penalty. The race closes automatically after 3:00.`:'The clock starts when you tap Play unranked. It keeps running if you pause. Wait for passengers to tap out and in at every stop, then close the doors. The last close stops the clock. Pass a stop without serving it and the run ends. Restart from Jan Pieter Heijestraat; there are no checkpoints. No signals or encounters. Your best time is saved in this browser.'}</p></div></section>:<section className={xxl?'tram-lower tram-xxl-text':'tram-lower'} aria-label="Amsterdam tram history">
       <section className="tram-guide" aria-labelledby="tram-facts-title">
         <div className="tram-subhead"><h2 id="tram-facts-title">Amsterdam tram fun facts</h2></div>
         <p><strong>Leidseplein, 1875.</strong> Amsterdam's first tram was pulled by horses. It ran between Leidseplein and Plantage Kerklaan. The first electric tram followed in 1900.</p>
