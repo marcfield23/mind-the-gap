@@ -669,6 +669,13 @@ function AppGame() {
     setPickerView('multiplayer');
     setPickerOpen(true);
   };
+  const raceAgain=()=>{
+    activateAudio();
+    reset(false);
+    void roomRef.current?.joinRace();
+    setPickerView('multiplayer');
+    setPickerOpen(true);
+  };
   const closeSoloPicker=()=>{
     const opener=pickerOpener.current;pickerOpener.current=null;setPickerOpen(false);
     requestAnimationFrame(()=>{opener?.focus({preventScroll:true});opener?.scrollIntoView({block:'nearest',behavior:'instant'});});
@@ -1134,11 +1141,12 @@ function AppGame() {
             <p className="tram-results-hint">
               {raceStillActive
                 ?`Standings update live · race closes in ${clock(raceLeftSec)}.`
-                :'Race finished. Return to multiplayer to join the next race.'}
+                :'Race finished. Click Race again to line up for the next race.'}
             </p>
           </div>
           <div className="tram-pause-actions">
-            <button className="tram-main" type="button" onClick={returnToLiveLobby}>Back to multiplayer</button>
+            <button className="tram-main" type="button" onClick={raceAgain} disabled={connectionStatus!=='connected'}>Race again <span aria-hidden="true">↻</span></button>
+            <button className="tram-quiet" type="button" onClick={returnToLiveLobby}>Back to multiplayer</button>
             <button className="tram-quiet" type="button" onClick={()=>{void leaveLiveRoom(true);}}>Leave room</button>
           </div>
         </section>}
