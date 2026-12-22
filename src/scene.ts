@@ -2,7 +2,9 @@ import {type Line,type Encounter,nextSignal,redAt,zoneAt} from './line';
 import {drawRijksmuseum} from './rijksmuseum';
 import type {TrackBand} from './stopBand';
 import {guestBoardingSeconds,stationGuests,type GuestScene} from './stationGuests';
-export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:number,rain:boolean,line:Line,ride={speed:0,pitch:0,reduced:false},rider?:{at:number;x:number;side:number;kind:Encounter;blocking:boolean;clearing:boolean;posing:boolean;photoFlash:boolean},wiper=0,doorScene?:number,xxl=false,guests?:GuestScene,band?:TrackBand) {
+import type {RivalRenderState} from './multiplayer';
+export type BoardingRushScene={stopAt:number;elapsed:number;inDone:number;inTotal:number};
+export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:number,rain:boolean,line:Line,ride={speed:0,pitch:0,reduced:false},rider?:{at:number;x:number;side:number;kind:Encounter;blocking:boolean;clearing:boolean;posing:boolean;photoFlash:boolean},wiper=0,doorScene?:number,xxl=false,guests?:GuestScene,band?:TrackBand,rivals?:RivalRenderState[],rush?:BoardingRushScene) {
   const motion=ride.reduced?0:Math.min(1,ride.speed/8.5), f=h*.92;
   // Movement is attached to track position, not to time. A stopped cab never rolls.
   const horizon=h*(.442+ride.pitch*.017+Math.sin(s*2.35)*motion*.0028);
@@ -216,6 +218,70 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
       g.fillStyle='#fff1db';g.textAlign='center';g.textBaseline='middle';g.fillText(name,left+width/2,top+labelH/2+1);g.restore();
     }
   }
+  if(rush&&rush.elapsed<3.35){
+    const crowd=[
+      {x:2.55,startZ:9.6,delay:0,dur:1.13,coat:'#ad6267',trim:'#f2c1b0',hair:'#302733',head:1.87,bag:'#e4b378'},
+      {x:4.55,startZ:10.5,delay:.36,dur:1.16,coat:'#537b89',trim:'#a7ced5',hair:'#3f3430',head:1.98,bag:'#2f4550'},
+      {x:3.18,startZ:11.8,delay:.75,dur:1.16,coat:'#c98849',trim:'#f5dfb3',hair:'#4a3529',head:1.82,bag:'#3d5857'},
+      {x:5.10,startZ:12.8,delay:1.14,dur:1.16,coat:'#52786a',trim:'#b7e6d2',hair:'#2a242c',head:1.93,bag:'#d7846c'},
+      {x:2.82,startZ:14.0,delay:1.53,dur:1.16,coat:'#735b8a',trim:'#d7c8ea',hair:'#5a3d2d',head:1.86,bag:'#e8c47a'},
+      {x:4.40,startZ:15.2,delay:1.92,dur:1.16,coat:'#3c667a',trim:'#9bdfcb',hair:'#2c292b',head:1.95,bag:'#c96f5b'},
+    ];
+    const clamp=(n:number)=>Math.max(0,Math.min(1,n));
+    const ease=(n:number)=>n*n*(3-2*n);
+    const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
+    const waiting=rush.elapsed<0;
+    const runners=crowd.slice(0,Math.max(1,rush.inTotal)).map((c,idx)=>{
+      const localElapsed=waiting?-1:rush.elapsed-c.delay;
+      const progress=waiting?0:clamp(localElapsed/c.dur);
+      const approach=ease(clamp(progress/.72));
+      const step=ease(clamp((progress-.72)/.28));
+      const startZ=Math.max(rush.stopAt+c.startZ,s+c.startZ);
+      const z=waiting?startZ:mix(mix(startZ,s+4.65,approach),s+1.15,step);
+      const worldX=waiting?c.x:mix(mix(c.x,2.30+(idx%2)*.55,approach),1.48,step);
+      return {c,idx,localElapsed,progress,step,z,worldX};
+    }).filter(r=>r.progress<1).sort((a,b)=>b.z-a.z);
+    for(const {c,idx,localElapsed,progress,step,z,worldX} of runners){
+      const moving=!waiting&&localElapsed>0;
+      const scale=Math.min(f/Math.max(1.7,z-s),h*.185);
+      const stride=moving?(ride.reduced?.74:Math.sin(4.2+idx*1.7+localElapsed*29)):0;
+      const readyBob=waiting&&!ride.reduced?Math.abs(Math.sin(t*5.4+idx*1.1))*.038:0;
+      const lean=moving?mix(-.22,.24,progress):-.06;
+      const bounce=moving&&!ride.reduced?Math.abs(stride)*.095:readyBob;
+      const footY=.31+Math.sin(step*Math.PI)*.24;
+      const projected=p(worldX,footY,z);
+      const cx=Math.min(w-(.095+(idx%2)*.035)*w,projected[0]);
+      const y=projected[1];
+      const pos=(offset:number,up:number)=>[cx+(offset+lean*up)*scale,y-(up+(up>.2?bounce:0))*scale];
+      const q=pos(0,c.head-.31), feet=pos(0,.03);
+      g.save();
+      g.globalAlpha=1-clamp((step-.70)/.30);
+      // Speed streaks behind sprinting commuters
+      if(moving&&!ride.reduced&&step<.45){
+        for(const sy of [.82,1.18,1.46]){
+          const s0=pos(.28,sy), s1=pos(.64,sy+.03);
+          seg([s0,s1],'#f8e5be75',Math.max(1,scale*.045));
+        }
+      }
+      g.beginPath();g.ellipse(feet[0]+scale*.12,feet[1]+scale*.06,scale*.4,scale*.09,0,0,Math.PI*2);g.fillStyle='#33343161';g.fill();
+      for(const side of [-1,1]){
+        const kick=side*stride, lift=moving?Math.max(0,-kick)*.30+step*.21:0;
+        const heel=side*.12+kick*.41;
+        seg([pos(side*.095,.72),pos(side*.12+kick*.30,.37+lift*.6),pos(heel,.08+lift)],'#283441',Math.max(2,scale*.17));
+        seg([pos(heel-.075,.05+lift),pos(heel+.10,.05+lift)],'#232930',Math.max(2,scale*.12));
+        seg([pos(side*.22,1.17),pos(side*.30-kick*.21,.96),pos(side*.30-kick*.36,.75+Math.abs(kick)*.31)],c.coat,Math.max(2,scale*.13));
+      }
+      poly([pos(-.15,1.27),pos(.15,1.27),pos(.26,1.14),pos(.22,.67),pos(-.22,.67),pos(-.26,1.14)],c.coat);
+      // Shoulder bag / commuter tote
+      poly([pos(.14,.92),pos(.33,.90),pos(.36,.63),pos(.16,.65)],c.bag);
+      // Scarf trim fluttering back while running
+      const scarfTail=moving&&!ride.reduced?.36+Math.sin(localElapsed*24+idx)*.08:.14;
+      seg([pos(-.11,1.23),pos(.09,1.08),pos(.14+scarfTail,1.20)],c.trim,Math.max(1.2,scale*.065));
+      g.beginPath();g.ellipse(q[0],q[1],scale*.164,scale*.205,0,0,Math.PI*2);g.fillStyle=c.hair;g.fill();
+      g.beginPath();g.ellipse(q[0]-scale*.013,q[1]+scale*.039,scale*.128,scale*.145,0,0,Math.PI*2);g.fillStyle='#d99873';g.fill();
+      g.restore();
+    }
+  }
   // Road users use the same depth and perspective as the rail and platform.
   const dot=(q:number[],r:number,color:string)=>{g.beginPath();g.arc(q[0],q[1],Math.max(.65,r),0,Math.PI*2);g.fillStyle=color;g.fill();};
   const bike=(at:number,x:number,side:number,cargo:boolean,blocking:boolean,poncho:string)=>{
@@ -292,6 +358,91 @@ export function draw(g:CanvasRenderingContext2D,w:number,h:number,s:number,t:num
       const gap=Math.min(38,Math.max(7,m*(kind==='bakfiets'?1.24:.91))),yy=head[1]-Math.min(18,Math.max(4,m*.28));
       seg([[head[0]-gap,yy+6],[head[0]-gap,yy],[head[0]-gap+5,yy]],'#ffcd7d',1.5);
       seg([[head[0]+gap,yy+6],[head[0]+gap,yy],[head[0]+gap-5,yy]],'#ffcd7d',1.5);
+    }
+  }
+  if(rivals&&rivals.length){
+    const nearPlane=s+1.8, maxView=s+175, cx=-2.92, xL=cx-1.08, xR=cx+1.08, tramLen=13.5;
+    const visible=rivals
+      .filter(r=>r.s>nearPlane&&r.s-tramLen<maxView)
+      .sort((a,b)=>b.s-a.s);
+    const rivalTags:{left:number;top:number;width:number;height:number}[]=[];
+    for(const r of visible){
+      const zFront=r.s, zRear=r.s-tramLen;
+      const zNear=Math.max(nearPlane,zRear), zFar=Math.min(maxView,zFront);
+      if(zFar<=zNear+.1)continue;
+      const crowded=visible.some(other=>other.id!==r.id&&Math.abs(other.s-r.s)<tramLen+1);
+      g.save();
+      if(r.dnf)g.globalAlpha=.46;
+      else if(crowded)g.globalAlpha=.82;
+      // Undercarriage shadow and roof
+      ground(xL-.14,xR+.14,zNear,zFar,'#1521265c',.03);
+      ground(xL+.06,xR-.06,zNear,zFar,'#4c626b',3.22);
+      // Right side wall facing the player's cab
+      wall(xR,zNear,zFar,.28,1.12,'#dce4e2');
+      wall(xR,zNear,zFar,1.12,1.48,r.color);
+      wall(xR,zNear,zFar,1.48,3.16,'#e8eeec');
+      wall(xR,zNear,zFar,3.12,3.24,'#2d4652');
+      // Side windows along the tram body
+      for(let segIdx=0;segIdx<3;segIdx++){
+        const wa=Math.max(zNear,zRear+1.1+segIdx*4.0), wb=Math.min(zFar,zRear+4.3+segIdx*4.0);
+        if(wb>wa+.12){
+          wall(xR+.015,wa,wb,1.58,2.54,r.doors?'#4a5d54':'#223540');
+          if(r.doors)wall(xR+.02,wa,wb,1.62,2.46,'#f4d08c38');
+        }
+      }
+      // Pantograph connecting roof to the parallel overhead wire at y = 5.25
+      const zPanto=zRear+tramLen*.55;
+      if(zPanto>nearPlane+.4&&zPanto<s+125){
+        const mp=f/(zPanto-s), base=p(cx,3.24,zPanto), knee=p(cx,4.28,zPanto-1.1), top=p(cx,5.25,zPanto);
+        const shoeL=p(cx-.58,5.25,zPanto), shoeR=p(cx+.58,5.25,zPanto);
+        seg([base,knee,top],'#2f3e46',Math.max(1,mp*.07));
+        seg([shoeL,shoeR],'#2a3840',Math.max(1.2,mp*.085));
+      }
+      // Rear face when the rival has pulled fully ahead of the windshield
+      if(zRear>=nearPlane){
+        const mr=f/(zRear-s);
+        face(xL,xR,zRear,.28,1.12,'#cbd6d5');
+        face(xL,xR,zRear,1.12,1.48,r.color);
+        face(xL,xR,zRear,1.48,3.22,'#dde6e4');
+        face(xL+.16,xR-.16,zRear,1.58,2.52,'#1e313b');
+        face(xL+.36,xR-.36,zRear,2.66,2.98,'#15252e');
+        if(mr>4)face(xL+.48,xR-.48,zRear,2.76,2.88,r.color);
+        // Tail / brake / door-open lamps
+        const lampColor=r.braking?'#ff4f47':r.doors?'#f5be58':'#a93c3d';
+        const lampGlow=r.braking||r.doors;
+        for(const lx of [xL+.24,xR-.24]){
+          const lp=p(lx,.88,zRear);
+          if(lampGlow){g.shadowBlur=Math.min(12,mr*.35);g.shadowColor=lampColor;}
+          dot(lp,Math.max(1.4,mr*.105),lampColor);
+          g.shadowBlur=0;
+        }
+      }
+      // Floating nameplate + live distance/state badge
+      const tagZ=zRear>=nearPlane?zRear:Math.max(nearPlane+1.1,(zNear+zFar)*.5);
+      if(tagZ-s>1.8&&tagZ-s<160){
+        const anchor=p(cx,3.82,tagZ);
+        const font=xxl?13:11;
+        const delta=Math.round(r.s-s);
+        const suffix=r.finished?'FIN':r.dnf?'DNF':r.doors?'DOORS':delta>0?`+${delta}m`:`${delta}m`;
+        const label=`${r.name} · ${suffix}`;
+        g.font=`700 ${font}px sans-serif`;
+        const textW=Math.ceil(g.measureText(label).width);
+        const boxW=textW+20, boxH=font+8;
+        let left=Math.max(8,Math.min(w-boxW-8,anchor[0]-boxW/2));
+        let top=Math.max(38,Math.min(h*.72,anchor[1]-boxH-4));
+        for(const prev of rivalTags){
+          if(left+boxW+4>prev.left&&left<prev.left+prev.width+4&&top+boxH+4>prev.top&&top<prev.top+prev.height+4){
+            top=Math.max(38,prev.top-boxH-4);
+          }
+        }
+        rivalTags.push({left,top,width:boxW,height:boxH});
+        rect(left-1,top-1,boxW+2,boxH+2,r.color);
+        rect(left,top,boxW,boxH,'#13242de8');
+        dot([left+8,top+boxH/2],3.5,r.color);
+        g.fillStyle='#f4f8f7';g.textAlign='left';g.textBaseline='middle';
+        g.fillText(label,left+15,top+boxH/2+.5);
+      }
+      g.restore();
     }
   }
   const pivot=[w*.70,h*.926], reach=Math.min(h*.72,w*.68), stepTime=wiper===2?1.08:2.55;
